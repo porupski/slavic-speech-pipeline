@@ -59,19 +59,19 @@ from pathlib import Path
 
 # --- LANGUAGE SELECTION -------------------------------------------------------
 # Valid codes:  hr  rs  cz  pl  si   (si = Slovenian, default)
-# Override at runtime:  export LANG=hr   (or set it here)
-LANG = os.environ.get("LANG", "si").lower()
-assert LANG in {"hr", "rs", "cz", "pl", "si"}, \
-    f"Unknown LANG {LANG!r}. Valid: hr rs cz pl si"
+# Override at runtime:  export TARGET_LANG=hr   (or set it here)
+TARGET_LANG = os.environ.get("TARGET_LANG", "si").lower()
+assert TARGET_LANG in {"hr", "rs", "cz", "pl", "si"}, \
+    f"Unknown TARGET_LANG {TARGET_LANG!r}. Valid: hr rs cz pl si"
 
 _SSP_DATA    = Path(os.environ.get(
     "SSP_DATA_ROOT",
     "/cache/ivanp/projects/slavic-speech-pipeline/data"))
-_LANG_UPPER  = LANG.upper()
+_LANG_UPPER  = TARGET_LANG.upper()
 _DATASET     = f"ParlaSpeech-{_LANG_UPPER}-v4"
 _JSONL_INNER = f"ParlaSpeech-{_LANG_UPPER}.v4.0"
 
-# --- WHERE (defaults derived from LANG; override with env vars) ---------------
+# --- WHERE (defaults derived from TARGET_LANG; override with env vars) ---------------
 # Master JSONL: filled-pause + speaker info read from here (two passes).
 JSONL_PATH = Path(os.environ.get(
     "JSONL_PATH",
@@ -85,7 +85,7 @@ AUDIO_DIR = Path(os.environ.get(
     str(_SSP_DATA / f"processed_audio/{_DATASET}")))
 
 # Where the numbered annotation pack is written.
-OUT_DIR = Path(os.environ.get("OUT_DIR", f"fp_annotation_set_{LANG}"))
+OUT_DIR = Path(os.environ.get("OUT_DIR", f"fp_annotation_set_{TARGET_LANG}"))
 
 AUDIO_SRC_EXTS   = [".wav", ".flac"]   # looked for in this order
 TARGET_SR        = 16000
@@ -168,7 +168,7 @@ count. Please do not rename or move files — the index is how everything is tra
 """
 
 # --- RUN OPTIONS -------------------------------------------------------------
-DRY_RUN = True   # True = plan only (no TG build / wav copy); flip to False to mint
+DRY_RUN = False   # True = plan only (no TG build / wav copy); flip to False to mint
 # ----------------------------------------------------------------------------
 
 # %% [markdown]
@@ -319,7 +319,8 @@ def mint_tg_from_entry(tg_data):
     # --- Words tier ----------------------------------------------------------
     # Try words_align first (HR/RS: has 'text', 'time_s', 'time_e').
     # Fall back to words with char_s/char_e offsets into utt_text (SI/CZ/PL).
-    # words_align = tg_data.get("words_align")
+    words_align = None #tg_data.get("words_align")
+    # TODO purge out words_align or wait for the new MFA alignemnt (will take months)
     words_raw   = tg_data.get("words") or []
 
     if words_align:
@@ -585,7 +586,7 @@ def load_tg_data(jsonl_path, selected):
 
 # %%
 if not JSONL_PATH.exists():
-    print(f"!! JSONL not found: {JSONL_PATH}\n   Set JSONL_PATH env var or check LANG setting.")
+    print(f"!! JSONL not found: {JSONL_PATH}\n   Set JSONL_PATH env var or check TARGET_LANG setting.")
     POOL, POOL_STATS, SELECTED, BAL_REPORT = [], Counter(), [], {}
 else:
     print(f"Pass 1 — scanning {JSONL_PATH} …")
