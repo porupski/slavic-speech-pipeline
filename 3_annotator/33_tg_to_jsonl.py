@@ -49,7 +49,7 @@ from pathlib import Path
 
 # --- WHERE ------------------------------------------------------------------
 # Absolute paths are safest.
-TG_DIR        = Path("path/to/your/annotated_textgrids")   # *.merged.TextGrid live here
+TG_DIR        = Path("data/annot_staging/mirna_fp_hr_v4/tgs")   # *.merged.TextGrid live here
 UTT_AUDIO_DIR = Path("path/to/your/utterance_wavs")        # 16 kHz mono utterance WAVs
                                                             # (basename = TG stem)
 OUTPUT_JSONL  = "data/processed_jsonl/parlaspeech_hr_fp_events.jsonl"  # project-relative
@@ -60,12 +60,26 @@ OUTPUT_JSONL  = "data/processed_jsonl/parlaspeech_hr_fp_events.jsonl"  # project
 #   speaker_info, split, and the utterance's session bounds. When False, the
 #   notebook emits minimal records (no metadata enrichment, split = "train").
 MERGE_PSV3   = True
-SOURCE_JSONL = "data/processed_jsonl/parlaspeech_hr_utterance_instance.jsonl"
+SOURCE_JSONL = "data/processed_jsonl/parlaspeech_v4_hr_utterance_instance.jsonl"
 
 # --- ANNOTATION TIER --------------------------------------------------------
 ANNOTATION_TIER = "fp-annotation"             # name from 51's mint
 PENDING_LABEL   = "?"                          # rewritten to None on output
 VALID_LABELS    = ("Vocal", "Nasal", "V-N", "Other", "FalsePositive")
+
+# --- LABEL SCHEMA -----------------------------------------------------------
+#   The annotator's raw string goes to `labels.fp_phones` (fine, e.g. "@m",
+#   "ai", "F"). `labels.fp_type` carries the coarse category (Vocal / Nasal /
+#   V-N / Other / FalsePositive) looked up via FP_PHONE_TO_TYPE. Any phone
+#   missing from the map yields fp_type = None, and the Step 2 inventory
+#   reports it under "no coarse mapping".
+#
+#   Leave FP_PHONE_TO_TYPE = None to skip coarse mapping entirely (fp_type is
+#   emitted as None for every event). FP_PHONE_TO_TYPE_TSV, when set, loads
+#   the map from a two-column TSV (fp_phones, fp_type) and overrides the inline
+#   dict. Extra columns in the TSV are ignored.
+FP_PHONE_TO_TYPE: dict | None = None
+FP_PHONE_TO_TYPE_TSV: str | Path | None = "data/annot_staging/mirna_fp_hr_v4/fp_phone_to_type_TEMPLATE.tsv"
 
 # --- OUTPUT NAMING ----------------------------------------------------------
 DATASET_TAG   = "ParlaSpeech-HR-FP"            # ends up in record["dataset"]
@@ -143,6 +157,35 @@ def normalize_label(raw: str) -> str | None:
     return raw
 
 
+def coarse_type(phone: str | None) -> str | None:
+    """Look up the coarse category for a phone string. Returns None when the
+    phone is pending (None) or no map is configured or the phone is not in it."""
+    if phone is None or not FP_PHONE_TO_TYPE:
+        return None
+    return FP_PHONE_TO_TYPE.get(phone)
+
+
+def _load_phone_map_tsv(path: Path) -> dict:
+    """Two columns required: fp_phones, fp_type. Other columns are ignored.
+    Blank fp_type cells are skipped so the loader only emits real mappings."""
+    import csv
+    out: dict = {}
+    with Path(path).open(encoding="utf-8") as fh:
+        reader = csv.DictReader(fh, delimiter="\t")
+        for row in reader:
+            phone = (row.get("fp_phones") or "").strip()
+            coarse = (row.get("fp_type") or "").strip()
+            if phone and coarse:
+                out[phone] = coarse
+    return out
+
+
+if FP_PHONE_TO_TYPE_TSV:
+    FP_PHONE_TO_TYPE = _load_phone_map_tsv(Path(FP_PHONE_TO_TYPE_TSV))
+    print(f"loaded phone -> type map from {FP_PHONE_TO_TYPE_TSV}  "
+          f"({len(FP_PHONE_TO_TYPE)} entries)")
+
+
 # %% [markdown]
 # ## Step 1 — Load TGs (and the merge source)
 #
@@ -160,16 +203,24 @@ if PROCESS_LIMIT is not None:
 print(f"found {len(tg_paths)} annotated TextGrids in {TG_DIR}")
 
 if MERGE_PSV3:
-    source_records = udp.read_jsonl(SOURCE_JSONL)
+    # The HR v4 canonical is multi-GB; read_jsonl would OOM. Stream it and
+    # keep only records whose basename is in the TG set.
+    needed_basenames = {tg_stem(p) for p in tg_paths}
     by_basename: dict[str, dict] = {}
-    for r in source_records:
+    scanned = 0
+    for r in udp.iter_jsonl(SOURCE_JSONL):
+        scanned += 1
         ap = r.get("audio_path")
         if not ap:
             continue
-        by_basename[Path(ap).stem] = r
-    print(f"indexed {len(by_basename)} utterance records from {SOURCE_JSONL}")
+        bn = Path(ap).stem
+        if bn in needed_basenames:
+            by_basename[bn] = r
+            if len(by_basename) == len(needed_basenames):
+                break
+    print(f"indexed {len(by_basename)}/{len(needed_basenames)} utterance records "
+          f"from {SOURCE_JSONL}  (scanned {scanned:,} lines)")
 else:
-    source_records = []
     by_basename = {}
     print("merge disabled — records will carry only what the TGs themselves provide")
 
@@ -211,9 +262,10 @@ print(f"events per TG                    : "
       f"median={int(pd.Series(events_per_tg).median()) if events_per_tg else 0}  "
       f"max={max(events_per_tg, default=0)}")
 
+known_labels = set(FP_PHONE_TO_TYPE) if FP_PHONE_TO_TYPE else set(VALID_LABELS)
 print("\nraw label counts:")
 for lab, n in raw_counter.most_common():
-    marker = "" if (lab == PENDING_LABEL or lab in VALID_LABELS) else "  <- OUT OF VOCAB"
+    marker = "" if (lab == PENDING_LABEL or lab in known_labels) else "  <- OUT OF VOCAB"
     print(f"  {lab:<20} {n:>8}{marker}")
 
 if MERGE_PSV3:
@@ -241,7 +293,8 @@ def event_record(*, tg_base: str, ev_idx: int, ev_start: float, ev_end: float,
                  raw_label: str, event_wav: Path, audio_length: float,
                  parent: dict | None) -> dict:
     """Assemble one canonical event-instance record."""
-    label = normalize_label(raw_label)
+    phone = normalize_label(raw_label)
+    fp_type = coarse_type(phone)
 
     if parent is not None:
         utt_start = float(parent.get("start_t", 0.0))
@@ -271,7 +324,7 @@ def event_record(*, tg_base: str, ev_idx: int, ev_start: float, ev_end: float,
         "split":       split,
         "start_t":     round(start_t, 3),
         "end_t":       round(end_t,   3),
-        "labels":      {"fp_type": label},
+        "labels":      {"fp_type": fp_type, "fp_phones": phone},
         "metadata": {
             "source_audio":         parent.get("audio_path") if parent else str(event_wav.parent),
             "source_utterance_id":  parent["instance_id"] if parent else None,
@@ -361,10 +414,13 @@ for e in errs[:5]:
     print(f"  {e}")
 
 split_counts = Counter(r["split"] for r in records)
-label_counts = Counter("<null>" if r["labels"]["fp_type"] is None
+phone_counts = Counter("<null>" if r["labels"]["fp_phones"] is None
+                       else r["labels"]["fp_phones"] for r in records)
+type_counts  = Counter("<null>" if r["labels"]["fp_type"] is None
                        else r["labels"]["fp_type"] for r in records)
 print(f"\nsplit counts  : {dict(split_counts)}")
-print(f"label counts  : {dict(label_counts)}")
+print(f"fp_type counts: {dict(type_counts)}")
+print(f"fp_phones top : {dict(phone_counts.most_common(10))}")
 
 if records:
     print("\nfirst record:")

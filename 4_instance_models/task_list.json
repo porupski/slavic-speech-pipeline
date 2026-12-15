@@ -1,87 +1,80 @@
 [
   {
-    "label": "sqrt_w2v2-base_rog_dia_full_asr",
+    "label": "sqrt_w2v2-base_hr_fp_type",
     "model_name": "facebook/wav2vec2-base",
-    "target": "rog_dia_sentiment_3_asr",
-    "task_type": "classification",
-    "num_epochs": 10,
-    "learning_rate": 1e-05,
-    "class_weighting": "sqrt_inverse"
-  },
-  {
-    "label": "sqrt_xls-r-300m_rog_dia_full_asr",
-    "model_name": "facebook/wav2vec2-xls-r-300m",
-    "target": "rog_dia_sentiment_3_asr",
-    "task_type": "classification",
-    "num_epochs": 10,
-    "learning_rate": 3e-05,
-    "class_weighting": "sqrt_inverse"
-  },
-  {
-    "label": "sqrt_w2v-bert-2_rog_dia_full_asr",
-    "model_name": "facebook/w2v-bert-2.0",
-    "target": "rog_dia_sentiment_3_asr",
-    "task_type": "classification",
-    "num_epochs": 10,
-    "learning_rate": 3e-05,
-    "class_weighting": "sqrt_inverse",
-    "batch_size": 8,
-    "grad_accum": 4
-  },
-  {
-    "label": "sqrt-lrhi_w2v2-base_rog_dia_full_asr",
-    "model_name": "facebook/wav2vec2-base",
-    "target": "rog_dia_sentiment_3_asr",
-    "task_type": "classification",
-    "num_epochs": 10,
-    "learning_rate": 3e-05,
-    "class_weighting": "sqrt_inverse"
-  },
-  {
-    "label": "sqrt-lrhi_xls-r-300m_rog_dia_full_asr",
-    "model_name": "facebook/wav2vec2-xls-r-300m",
-    "target": "rog_dia_sentiment_3_asr",
-    "task_type": "classification",
-    "num_epochs": 10,
-    "learning_rate": 0.0001,
-    "class_weighting": "sqrt_inverse"
-  },
-  {
-    "label": "sqrt-lrhi_w2v-bert-2_rog_dia_full_asr",
-    "model_name": "facebook/w2v-bert-2.0",
-    "target": "rog_dia_sentiment_3_asr",
-    "task_type": "classification",
-    "num_epochs": 10,
-    "learning_rate": 0.0001,
-    "class_weighting": "sqrt_inverse",
-    "batch_size": 8,
-    "grad_accum": 4
-  },
-  {
-    "label": "sqrt-e20_w2v2-base_rog_dia_full_asr",
-    "model_name": "facebook/wav2vec2-base",
-    "target": "rog_dia_sentiment_3_asr",
+    "target": "parlaspeech_hr_fp_type",
     "task_type": "classification",
     "num_epochs": 20,
     "learning_rate": 1e-05,
     "class_weighting": "sqrt_inverse"
   },
   {
-    "label": "sqrt-e20_xls-r-300m_rog_dia_full_asr",
+    "label": "sqrt_xls-r-300m_hr_fp_type",
     "model_name": "facebook/wav2vec2-xls-r-300m",
-    "target": "rog_dia_sentiment_3_asr",
+    "target": "parlaspeech_hr_fp_type",
     "task_type": "classification",
     "num_epochs": 20,
     "learning_rate": 3e-05,
     "class_weighting": "sqrt_inverse"
   },
   {
-    "label": "sqrt-e20_w2v-bert-2_rog_dia_full_asr",
+    "label": "sqrt_w2v-bert-2_hr_fp_type",
     "model_name": "facebook/w2v-bert-2.0",
-    "target": "rog_dia_sentiment_3_asr",
+    "target": "parlaspeech_hr_fp_type",
     "task_type": "classification",
     "num_epochs": 20,
     "learning_rate": 3e-05,
+    "class_weighting": "sqrt_inverse",
+    "batch_size": 8,
+    "grad_accum": 4
+  },
+  {
+    "label": "sqrt_classla-fp_hr_fp_type",
+    "model_name": "classla/wav2vecbert2-filledPause",
+    "target": "parlaspeech_hr_fp_type",
+    "task_type": "classification",
+    "num_epochs": 20,
+    "learning_rate": 1e-05,
+    "class_weighting": "sqrt_inverse",
+    "batch_size": 8,
+    "grad_accum": 4
+  },
+  {
+    "label": "sqrt_w2v2-base_hr_fp_phones",
+    "model_name": "facebook/wav2vec2-base",
+    "target": "parlaspeech_hr_fp_phones",
+    "task_type": "classification",
+    "num_epochs": 20,
+    "learning_rate": 1e-05,
+    "class_weighting": "sqrt_inverse"
+  },
+  {
+    "label": "sqrt_xls-r-300m_hr_fp_phones",
+    "model_name": "facebook/wav2vec2-xls-r-300m",
+    "target": "parlaspeech_hr_fp_phones",
+    "task_type": "classification",
+    "num_epochs": 20,
+    "learning_rate": 3e-05,
+    "class_weighting": "sqrt_inverse"
+  },
+  {
+    "label": "sqrt_w2v-bert-2_hr_fp_phones",
+    "model_name": "facebook/w2v-bert-2.0",
+    "target": "parlaspeech_hr_fp_phones",
+    "task_type": "classification",
+    "num_epochs": 20,
+    "learning_rate": 3e-05,
+    "class_weighting": "sqrt_inverse",
+    "batch_size": 8,
+    "grad_accum": 4
+  },
+  {
+    "label": "sqrt_classla-fp_hr_fp_phones",
+    "model_name": "classla/wav2vecbert2-filledPause",
+    "target": "parlaspeech_hr_fp_phones",
+    "task_type": "classification",
+    "num_epochs": 20,
+    "learning_rate": 1e-05,
     "class_weighting": "sqrt_inverse",
     "batch_size": 8,
     "grad_accum": 4

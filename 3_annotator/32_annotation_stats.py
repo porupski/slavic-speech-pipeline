@@ -31,7 +31,7 @@ from pathlib import Path
 
 # --- WHERE ------------------------------------------------------------------
 # Point this at your folder of annotated *.merged.TextGrid. Absolute path is safest.
-IN_DIR = Path("path/to/your/merged_textgrids")     # folder of annotated *.merged.TextGrid
+IN_DIR = Path("data/annot_staging/mirna_fp_hr_v4/tgs")     # folder of annotated *.merged.TextGrid
 
 # --- WHICH TIER(S) TO ANALYZE -----------------------------------------------
 #   "auto"              -> every tier found
