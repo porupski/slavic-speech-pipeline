@@ -166,8 +166,51 @@ def _add_nejc_slo_stress_targets(targets: dict) -> None:
     }
 
 
+def _add_parlaspeech_hr_fp_multiclass_targets(targets: dict) -> None:
+    """HR filled-pause multi-class frame targets from Mirna's annotated TGs
+    (built by `3_annotator/35_fp_events_to_frames.py`). Both heads share the
+    same JSONL; the preset selects which label sequence the trainer consumes.
+
+    `fp_type` is 9-cls (background `"none"` + V/N/VN/NV/VNV/NVN/O/F — Mirna's
+    coarse codes). `fp_phones` is ~76-cls (background + ~75 phone codes with a
+    long tail); label_order is None so the engine builds it from the data
+    union at load time — ch5's `build_label_maps` handles that."""
+    hr_path = "data/processed_jsonl/parlaspeech_hr_fp_frames.jsonl"
+    targets["parlaspeech_hr_fp_type_frames"] = {
+        "jsonl_path":  hr_path,
+        "label_key":   "fp_type",
+        "task_type":   "classification",
+        "level":       "frame",
+        "label_order": ["none", "V", "N", "VN", "NV", "VNV", "NVN", "O", "F"],
+    }
+    # fp_phones label_order enumerated from the HR v4 data union (75 classes
+    # incl. background). Baked in because ch5's validate_config requires a
+    # non-None label_order; a future PL/SI build would re-derive.
+    targets["parlaspeech_hr_fp_phones_frames"] = {
+        "jsonl_path":  hr_path,
+        "label_key":   "fp_phones",
+        "task_type":   "classification",
+        "level":       "frame",
+        "label_order": [
+            "none",
+            "@", "@a", "@ai", "@ao", "@e", "@i", "@m", "@m@", "@ma", "@me",
+            "@mn", "@n", "@o", "@oi", "@u", "@ue",
+            "F", "O",
+            "a", "a@", "a@m", "ae", "ai", "am", "am@", "ame", "an", "ao",
+            "aou", "au",
+            "e", "e@", "ea", "ei", "em", "eme", "en", "eo", "eoi", "eu",
+            "i", "i@", "ia", "iou", "iu",
+            "m", "m@", "man", "mao", "meu", "mu",
+            "n", "n@", "na", "ne", "ne@", "ni",
+            "o", "o@", "o@u", "oa", "oe", "oeo", "oi", "on", "ou",
+            "u", "u@", "u@u", "ua", "ue", "ueu", "ui", "uo",
+        ],
+    }
+
+
 _add_parlaspeech_frame_targets(TARGETS)
 _add_nejc_slo_stress_targets(TARGETS)
+_add_parlaspeech_hr_fp_multiclass_targets(TARGETS)
 
 
 def available_targets(task_type: str | None = None) -> list[str]:

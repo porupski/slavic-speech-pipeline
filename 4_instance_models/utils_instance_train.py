@@ -272,26 +272,6 @@ def _add_parlaspeech_targets(targets: dict,
 _add_parlaspeech_targets(TARGETS)
 
 
-def _add_parlaspeech_fp_event_targets(targets: dict) -> None:
-    """ParlaSpeech FP-event instance presets: per-event cuts (~0.3 s) from
-    annotator passes on the utterance JSONL. Two heads share the same source:
-    ``fp_type`` coarse (V/N/VN/NV/VNV/NVN/O/F) and ``fp_phones`` fine (~75
-    phone-code classes, long tail — label_order builds from data)."""
-    hr_path = "data/processed_jsonl/parlaspeech_hr_fp_events.jsonl"
-    targets["parlaspeech_hr_fp_type"] = {
-        "jsonl_path": hr_path, "label_key": "fp_type",
-        "task_type": "classification",
-        "label_order": ["V", "N", "VN", "NV", "VNV", "NVN", "O", "F"],
-    }
-    targets["parlaspeech_hr_fp_phones"] = {
-        "jsonl_path": hr_path, "label_key": "fp_phones",
-        "task_type": "classification",
-        "label_order": None,
-    }
-
-_add_parlaspeech_fp_event_targets(TARGETS)
-
-
 def _add_sentiment_mixture_targets(targets: dict) -> None:
     """Regression-on-sentiment presets for Phase 4.3: ROG-only + ParlaSpeech-SI
     subsets + ROG+PS merged mixtures. All target the unified ``sentiment_f``
