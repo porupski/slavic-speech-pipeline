@@ -47,14 +47,16 @@
     "preprocess_batch_size": 32,
     "dataloader_num_workers": 0,
     "map_num_proc": 8,
-    "enable_max_audio_seconds": false,
+    "enable_max_audio_seconds": true,
     "max_audio_seconds": 15.0,
+    "split_long_instead_of_drop": true,
+    "split_min_gap_s": 0.3,
 
     "n_examples_to_plot": 6,
 
     "demo_sampling": "proportional",
     "cap_seed": 1234,
-    "reserved_gpu": "2"
+    "reserved_gpu": "5"
   },
 
   "classification": {

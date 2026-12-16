@@ -56,6 +56,7 @@ os.environ.setdefault("HF_HOME", str(PROJECT_ROOT / "stock_models"))
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.colors as mcolors
+import matplotlib.patheffects as mpe
 import seaborn as sns
 import soundfile as sf
 import torch
@@ -328,10 +329,12 @@ class Config:
     models_dir: str = "models"
 
     # -- Best-epoch selection ------------------------------------------------
-    # "frame_macro_f1" | "frame_accuracy" | "frame_f1_positive" |
-    # "frame_macro_f1_nobkg". The _nobkg variant is the multi-class north-star
-    # (positive-class F1 averaged over every non-background label).
-    best_metric_classification: str = "frame_macro_f1"
+    # One of: "frame_f1_positive" | "frame_macro_f1_nobkg" | "frame_acc_pos" |
+    # "frame_macro_f1" | "frame_accuracy". The first is binary (zero vs any
+    # non-background) — the honest "does the model detect FPs at all" number
+    # and the default for imbalanced FP detection. The _nobkg variant is the
+    # conditional-shape metric (given a positive, name the right sub-class).
+    best_metric_classification: str = "frame_f1_positive"
 
     # -- Regression knobs (SCAFFOLD, 2026-11-02) -----------------------------
     # Inert placeholders mirroring chapter 4 (utils_instance_train.py). The
@@ -348,10 +351,19 @@ class Config:
     dataloader_num_workers: int = 8
     map_num_proc: int = 8
 
-    # Optional length cap — DROPS records (never truncates; truncation would
-    # desync the frame labels). Off by default.
+    # Optional length cap. By default DROPS records longer than max_audio_seconds
+    # (never truncates — truncation would desync the frame labels).
     enable_max_audio_seconds: bool = False
     max_audio_seconds: float       = 15.0
+
+    # When the length cap is on, split long records on silent (background)
+    # frames instead of dropping them. A valid split point has at least
+    # split_min_gap_s of zero-labeled frames on both sides, so we never cut
+    # across a positive region. A record with no valid cut is still dropped
+    # and counted under `unsplittable`. Off by default so existing runs stay
+    # bit-identical.
+    split_long_instead_of_drop: bool = False
+    split_min_gap_s: float            = 0.3
 
     # Drop records whose label_key sequence has no positive frame (no FP /
     # no stressed frame in the instance). Applied to train/dev/test before the cap.
@@ -432,8 +444,8 @@ def validate_config(cfg: Config) -> None:
             f"required_frame_rate_hz must be 50 in v1, got {cfg.required_frame_rate_hz}"
         )
     if cfg.best_metric_classification not in (
-        "frame_macro_f1", "frame_accuracy", "frame_f1_positive",
-        "frame_macro_f1_nobkg",
+        "frame_f1_positive", "frame_macro_f1_nobkg", "frame_acc_pos",
+        "frame_macro_f1", "frame_accuracy",
     ):
         raise ValueError(f"best_metric_classification invalid: {cfg.best_metric_classification!r}")
 
@@ -496,19 +508,89 @@ def instance_duration_s(r: dict, label_key: str) -> float | None:
         return len(seq) / float(hz)
     return None
 
+def split_long_record(r: dict, max_s: float, label_key: str,
+                      min_gap_s: float) -> list[dict]:
+    """Chop a too-long record into chunks that each fit `max_s`, cutting only
+    through zero-label frames with at least `min_gap_s` of silence on both
+    sides so a positive region is never split.
+
+    Returns a list of sub-records (empty list → unsplittable). Each sub-record
+    is a shallow copy of `r` with:
+      * `instance_id`: `f"{r['instance_id']}#c{k}"` (k = chunk index, stable).
+      * `start_t` / `end_t`: absolute offsets into the source WAV.
+      * Every frame-aligned list under `labels` sliced to the chunk range
+        (anything whose length matches the active label sequence is treated
+        as frame-aligned; other `labels` entries are carried over untouched).
+
+    The downstream preprocess_function slices audio by start_t/end_t, so the
+    sub-records drop straight through the rest of the pipeline."""
+    labels = list(r["labels"][label_key])
+    hz = r.get("frame_rate_hz") or 50
+    n = len(labels)
+    max_frames = int(round(max_s * hz))
+    min_gap    = max(1, int(round(min_gap_s * hz)))
+
+    if n <= max_frames:
+        return [r]
+
+    cut_points = [0]
+    cur = 0
+    while n - cur > max_frames:
+        lo = cur + min_gap
+        hi = min(cur + max_frames, n - min_gap)
+        chosen = None
+        # Prefer the rightmost valid cut — longer chunks, fewer total parts.
+        for p in range(hi, lo - 1, -1):
+            if not any(labels[p - min_gap : p + min_gap]):
+                chosen = p
+                break
+        if chosen is None:
+            return []   # unsplittable — dense positives with no silent gap
+        cut_points.append(chosen)
+        cur = chosen
+    cut_points.append(n)
+
+    base_st = float(r.get("start_t") or 0.0)
+    out: list[dict] = []
+    for i in range(len(cut_points) - 1):
+        a, b = cut_points[i], cut_points[i + 1]
+        sub = dict(r)
+        sub_labels = {}
+        for k, v in r["labels"].items():
+            if isinstance(v, list) and len(v) == n:
+                sub_labels[k] = v[a:b]
+            else:
+                sub_labels[k] = v
+        sub["labels"]      = sub_labels
+        sub["start_t"]     = base_st + a / hz
+        sub["end_t"]       = base_st + b / hz
+        sub["instance_id"] = f"{r['instance_id']}#c{i}"
+        out.append(sub)
+    return out
+
+
 def load_split(jsonl_paths: list, split: str, label_key: str, *,
                exclude_multistress: bool,
                max_s: float | None = None,
-               require_positive: bool = False) -> tuple[list[dict], dict]:
+               require_positive: bool = False,
+               split_long: bool = False,
+               split_min_gap_s: float = 0.3) -> tuple[list[dict], dict]:
     """Stream every pooled JSONL once for `split`. Per record, in order:
       1. label_key present + non-empty list  (else skipped, not counted)
       2. multistress exclusion
-      3. length filter on the instance's own duration (if max_s)
+      3. length filter on the instance's own duration (if max_s). When
+         `split_long` is on, a too-long record is passed to
+         `split_long_record` instead of being dropped; the resulting chunks
+         then run through the positive-only filter individually.
       4. positive-only filter (if require_positive)
-    Returns (records, stats). stats: loaded / multistress / long / unknown_len / no_pos.
+    Returns (records, stats). stats:
+      loaded / multistress / long / split / split_parts / unsplittable /
+      unknown_len / no_pos.
     Rejected records are never kept in RAM; the result equals load → filter."""
     out: list[dict] = []
-    st = dict(loaded=0, multistress=0, long=0, unknown_len=0, no_pos=0)
+    st = dict(loaded=0, multistress=0, long=0,
+              split=0, split_parts=0, unsplittable=0,
+              unknown_len=0, no_pos=0)
     for jp in jsonl_paths:
         for r in udp.iter_jsonl(jp):
             if r["split"] != split:
@@ -520,17 +602,30 @@ def load_split(jsonl_paths: list, split: str, label_key: str, *,
                 st["multistress"] += 1
                 continue
             st["loaded"] += 1
+            sub_records: list[dict] = [r]
             if max_s is not None:
                 d = instance_duration_s(r, label_key)
                 if d is None:
                     st["unknown_len"] += 1          # kept, but counted
                 elif d > max_s:
-                    st["long"] += 1
+                    if split_long:
+                        parts = split_long_record(r, max_s, label_key, split_min_gap_s)
+                        if parts:
+                            st["split"]       += 1
+                            st["split_parts"] += len(parts)
+                            sub_records = parts
+                        else:
+                            st["unsplittable"] += 1
+                            continue
+                    else:
+                        st["long"] += 1
+                        continue
+            for sub in sub_records:
+                sv = sub["labels"][label_key]
+                if require_positive and not any(sv):
+                    st["no_pos"] += 1
                     continue
-            if require_positive and not any(v):
-                st["no_pos"] += 1
-                continue
-            out.append(r)
+                out.append(sub)
     return out, st
 
 def cap_split(records: list[dict], n, seed: int, sampling: str = "proportional") -> list[dict]:
@@ -573,25 +668,35 @@ def load_and_cap_splits(cfg: Config) -> tuple[list[dict], list[dict], list[dict]
         pools[s], stats[s] = load_split(
             cfg.jsonl_paths, s, cfg.label_key,
             exclude_multistress=cfg.exclude_multistress,
-            max_s=max_s, require_positive=cfg.require_positive)
+            max_s=max_s, require_positive=cfg.require_positive,
+            split_long=cfg.split_long_instead_of_drop,
+            split_min_gap_s=cfg.split_min_gap_s)
         capped[s] = cap_split(pools[s], caps[s], cfg.cap_seed, cfg.demo_sampling)
 
     print(f"run_mode={cfg.run_mode}  sampling={cfg.demo_sampling}  "
-          f"max_s={max_s}  require_positive={cfg.require_positive}")
+          f"max_s={max_s}  require_positive={cfg.require_positive}  "
+          f"split_long={cfg.split_long_instead_of_drop}"
+          + (f"  min_gap_s={cfg.split_min_gap_s}" if cfg.split_long_instead_of_drop else ""))
     empty = []
     for s in ("train", "dev", "test"):
         st = stats[s]
-        n_len = st["loaded"] - st["long"]
+        # When splitting is on, long records fold into `split` (counted once
+        # per source) and contribute `split_parts` chunks that flow through
+        # the positive-only filter. Unsplittable records still drop.
+        n_len = st["loaded"] - st["long"] - st["unsplittable"] \
+                + (st["split_parts"] - st["split"])
         n_pos = n_len - st["no_pos"]
         n_cap = len(capped[s])
         cap_tag = f"cap={caps[s]}" if caps[s] is not None else "uncapped"
         print(f"   {s:<5} loaded {st['loaded']:>9d} → length {n_len:>9d} "
               f"→ positive {n_pos:>9d} → {cap_tag} {n_cap:>9d}")
         extra = []
-        if st["multistress"]:  extra.append(f"multistress excluded {st['multistress']}")
-        if st["long"]:         extra.append(f"too long {st['long']}")
-        if st["unknown_len"]:  extra.append(f"unknown length (kept) {st['unknown_len']}")
-        if st["no_pos"]:       extra.append(f"no positive frame {st['no_pos']}")
+        if st["multistress"]:   extra.append(f"multistress excluded {st['multistress']}")
+        if st["long"]:          extra.append(f"too long {st['long']}")
+        if st["split"]:         extra.append(f"split {st['split']}→{st['split_parts']} chunks")
+        if st["unsplittable"]:  extra.append(f"unsplittable (dropped) {st['unsplittable']}")
+        if st["unknown_len"]:   extra.append(f"unknown length (kept) {st['unknown_len']}")
+        if st["no_pos"]:        extra.append(f"no positive frame {st['no_pos']}")
         if extra:
             print(f"         dropped: " + ", ".join(extra))
         if n_cap == 0:
@@ -965,30 +1070,28 @@ def build_model(cfg: Config, num_labels: int, label2id, id2label):
 def compute_frame_metrics(eval_pred):
     """Frame-level metrics, non-pad frames only, flattened across the batch.
 
-    Three numbers land in the epoch log:
+    Five numbers land in the epoch log:
     - `frame_accuracy` — fraction of frames the model got right. Cheap and
       easy to read but misleading on imbalanced data: a constant-0 model on
       a corpus where 85 % of frames are silent scores 0.85.
-    - `frame_macro_f1` — mean of the per-class F1 scores. On a binary task
-      this is `(f1_neg + f1_pos) / 2`. Because `f1_neg` is usually near 1.0
-      (the model almost never mislabels a silent frame), macro_f1 mostly
-      moves with the harder positive class — but the "easy" negative class
-      still masks part of the signal.
-    - `frame_f1_positive` — F1 on JUST the positive class (the last class in
-      `label_order`, i.e. 1 = "stressed" for binary stress). This is the
-      honest number for "how well does the model actually find the thing?"
-      It ignores the trivial-easy negative frames entirely. Formula:
-      `2 * precision_pos * recall_pos / (precision_pos + recall_pos)` where
-      precision = TP / (TP + FP), recall = TP / (TP + FN). Punishes both
-      over-eager firing (many FPs → low precision) and under-firing (many
-      FNs → low recall). Use this as the north-star metric for imbalanced
-      BINARY detection tasks.
-    - `frame_macro_f1_nobkg` — mean of per-class F1 scores **excluding the
-      background class (index 0 in `label_order`)**. The multi-class analog of
-      `frame_f1_positive`: ignores the easy `"none"` frames, averages the F1 of
-      every real class so the long tail counts. Use this as the north-star
-      metric for imbalanced MULTI-CLASS frame detection (e.g. fp_type with
-      V/N/VN/O/F or fp_phone with a/e/i/o/u/@/n/m/VN/O/F)."""
+    - `frame_macro_f1` — mean of the per-class F1 scores. The background class
+      almost always lands near 1.0 (easy to classify silent frames), which
+      inflates the mean. Kept as a reference, not a selection target.
+    - `frame_f1_positive` — binary F1 on `(label != 0)` vs `(pred != 0)`.
+      Every non-background class is collapsed to "positive". Answers the
+      honest question: does the model detect FPs at all, regardless of which
+      FP sub-class it picks. On a binary task this equals the old
+      "positive class" F1.
+    - `frame_macro_f1_nobkg` — mean of per-class F1 scores excluding index 0.
+      Conditional-shape metric: given a positive frame is detected, does the
+      model name the right sub-class (V, N, VN, O, F …). Low on rare tails.
+    - `frame_acc_pos` — accuracy over gold frames with `label != 0` only.
+      Equals aggregate recall on positives. Climbs when the model starts
+      firing on real FPs; stays near zero while the model hides behind "none".
+
+    Pair `frame_f1_positive` with `frame_macro_f1_nobkg` as the two north-star
+    numbers: the first says the model detects FPs, the second says it names
+    them. `frame_acc_pos` is a sanity read-out for the recall side."""
     logits, labels = eval_pred
     preds = np.argmax(logits, axis=-1)
     mask = labels != IGNORE_INDEX
@@ -1000,15 +1103,22 @@ def compute_frame_metrics(eval_pred):
     per_class_f1 = f1_score(
         y_true, y_pred, labels=list(range(n_classes)), average=None, zero_division=0,
     )
-    f1_pos = float(per_class_f1[n_classes - 1])   # last class = positive
+    # Binary F1 collapsing every non-background class into one "positive" class.
+    y_true_bin = (y_true != 0).astype(np.int64)
+    y_pred_bin = (y_pred != 0).astype(np.int64)
+    f1_pos = float(f1_score(y_true_bin, y_pred_bin, pos_label=1, zero_division=0))
     # Macro F1 over every class EXCEPT index 0 (background). On a binary task
-    # this equals `frame_f1_positive` (only one non-background class exists).
+    # this equals `frame_f1_positive`.
     f1_nobkg = float(per_class_f1[1:].mean()) if n_classes > 1 else 0.0
+    # Accuracy over gold-positive frames only (= aggregate recall on positives).
+    pos_mask = y_true != 0
+    acc_pos = float((y_pred[pos_mask] == y_true[pos_mask]).mean()) if pos_mask.any() else 0.0
     return {
-        "frame_accuracy":      acc,
-        "frame_macro_f1":      macro_f1,
-        "frame_f1_positive":   f1_pos,
+        "frame_accuracy":       acc,
+        "frame_macro_f1":       macro_f1,
+        "frame_f1_positive":    f1_pos,
         "frame_macro_f1_nobkg": f1_nobkg,
+        "frame_acc_pos":        acc_pos,
     }
 
 
@@ -1050,49 +1160,29 @@ COLOR_PRED_MISMATCH = "#ff5c5c"   # red    — pred fired AND does NOT match gol
 COLOR_BG            = "#f0f0f0"   # neutral gray — silent frame
 
 
-def _class_color_map(id2label: dict):
-    """Return a dict {class_idx -> RGBA} for the gold row.
+def _render_gold_pred_pair(gold_seq, pred_seq) -> np.ndarray:
+    """Build a (2, T, 4) RGBA strip with the canonical three-color scheme
+    (see `ref_files/colors.md`):
 
-    Class 0 (background `"none"`) is always the neutral gray `COLOR_BG`.
-    The remaining non-background classes get a distinct categorical colour
-    from `tab20` so multi-class gold spans read as different colours (and the
-    legend below tells the reader which is which). On a binary task class 1
-    keeps the canonical orange `COLOR_GOLD_POS` — an explicit special case so
-    the existing single-positive-class plots stay visually identical."""
-    n = len(id2label)
-    colors = {0: mcolors.to_rgba(COLOR_BG)}
-    if n == 2:
-        colors[1] = mcolors.to_rgba(COLOR_GOLD_POS)
-        return colors
-    cmap = plt.get_cmap("tab20", max(20, n - 1))
-    for cid in range(1, n):
-        colors[cid] = cmap((cid - 1) % cmap.N)
-    return colors
-
-
-def _render_gold_pred_pair(gold_seq, pred_seq, class_colors: dict) -> np.ndarray:
-    """Build a (2, T, 4) RGBA strip: gold row on top, pred row below.
-
-    - Gold row: each frame coloured by its gold class (background = neutral
-      gray, each real class = a distinct colour from `class_colors`). A reader
-      can tell which class the annotator painted into which span.
-    - Pred row:
-        - pred == background (0) → neutral gray;
-        - pred class == gold class (correct, non-background) → blue;
-        - pred class != gold class AND pred is non-background → red (fires the
-          WRONG class — including firing a real class on a silent frame).
-      A missed positive (gold != 0, pred == 0) stays as a coloured gold cell
-      above a neutral cell."""
+    - Gold row: every non-zero gold frame is orange; silent frames are gray.
+      Color says "the annotator marked this as any FP" — nothing more. The
+      *class* is drawn separately as text on the span via
+      `_annotate_class_spans`.
+    - Pred row: pred matches gold (both non-zero, same class) → blue; pred is
+      non-zero but wrong (wrong class OR fired on a silent frame) → red; pred
+      is zero → gray. A missed positive (gold != 0, pred == 0) shows as an
+      orange cell above a gray cell."""
     T = len(gold_seq)
     if T == 0:
         return np.zeros((2, 0, 4), dtype=float)
     strip = np.empty((2, T, 4), dtype=float)
-    bg   = mcolors.to_rgba(COLOR_BG)
-    pmat = mcolors.to_rgba(COLOR_PRED_MATCH)
-    pmis = mcolors.to_rgba(COLOR_PRED_MISMATCH)
+    bg     = mcolors.to_rgba(COLOR_BG)
+    gold_c = mcolors.to_rgba(COLOR_GOLD_POS)
+    pmat   = mcolors.to_rgba(COLOR_PRED_MATCH)
+    pmis   = mcolors.to_rgba(COLOR_PRED_MISMATCH)
     for t in range(T):
         g = int(gold_seq[t]); p = int(pred_seq[t])
-        strip[0, t] = class_colors.get(g, bg)
+        strip[0, t] = bg if g == 0 else gold_c
         if p == 0:
             strip[1, t] = bg
         elif p == g:
@@ -1102,41 +1192,63 @@ def _render_gold_pred_pair(gold_seq, pred_seq, class_colors: dict) -> np.ndarray
     return strip
 
 
+def _annotate_class_spans(ax, seq, id2label: dict, row_y: int,
+                          min_span_frames: int = 3) -> None:
+    """Draw the class name as centered text inside each contiguous non-zero
+    run in `seq`. Spans narrower than `min_span_frames` are skipped — they
+    would overlap neighbors and are unreadable at the usual figure width.
+    Text is white with a thin black stroke so it reads on orange, blue, and
+    red backgrounds without a per-color special case."""
+    T = len(seq)
+    i = 0
+    while i < T:
+        v = int(seq[i])
+        if v == 0:
+            i += 1
+            continue
+        j = i
+        while j < T and int(seq[j]) == v:
+            j += 1
+        if j - i >= min_span_frames:
+            mid = (i + j - 1) / 2
+            ax.text(mid, row_y, id2label[v], ha="center", va="center",
+                    fontsize=7, color="white", fontweight="bold",
+                    path_effects=[mpe.withStroke(linewidth=1.5,
+                                                 foreground="black")])
+        i = j
+
+
 def plot_example_predictions(predictions, labels, items, out_path: Path,
                              id2label: dict, n_examples: int):
     pred_idx = np.argmax(predictions, axis=-1) if predictions.ndim == 3 else predictions
     n = min(n_examples, len(items))
     if n == 0:
         return
-    class_colors = _class_color_map(id2label)
     fig, axes = plt.subplots(n, 1, figsize=(10, max(2, 0.9 * n)), squeeze=False)
     axes = axes[:, 0]
     for i in range(n):
         valid = labels[i] != IGNORE_INDEX
         gold_seq = labels[i][valid]
         pred_seq = pred_idx[i][valid]
-        strip = _render_gold_pred_pair(gold_seq, pred_seq, class_colors)
+        strip = _render_gold_pred_pair(gold_seq, pred_seq)
         ax = axes[i]
         ax.imshow(strip, aspect="auto", interpolation="nearest")
+        _annotate_class_spans(ax, gold_seq, id2label, row_y=0)
+        _annotate_class_spans(ax, pred_seq, id2label, row_y=1)
         ax.set_yticks([0, 1]); ax.set_yticklabels(["gold", "pred"], fontsize=8)
         ax.set_xticks([])
         title = items[i]["instance_id"]
         ax.set_title(("..." + title[-57:]) if len(title) > 60 else title,
                      fontsize=8, loc="left")
-    # Legend: one swatch per real class (gold colour) + the two pred outcomes.
-    legend_specs: list[tuple[tuple, str]] = []
-    for cid in sorted(class_colors):
-        if cid == 0:
-            continue
-        legend_specs.append((class_colors[cid], f"gold: {id2label[cid]}"))
-    legend_specs.extend([
+    legend_specs = [
+        (mcolors.to_rgba(COLOR_GOLD_POS),      "gold: any FP"),
         (mcolors.to_rgba(COLOR_PRED_MATCH),    "pred: correct class"),
         (mcolors.to_rgba(COLOR_PRED_MISMATCH), "pred: wrong class"),
-    ])
+        (mcolors.to_rgba(COLOR_BG),            "silent"),
+    ]
     handles = [plt.Rectangle((0, 0), 1, 1, color=c) for c, _ in legend_specs]
-    ncol = min(len(legend_specs), 6)
     fig.legend(handles, [l for _, l in legend_specs],
-               loc="lower center", ncol=ncol, fontsize=8,
+               loc="lower center", ncol=4, fontsize=8,
                bbox_to_anchor=(0.5, -0.02))
     plt.tight_layout(rect=[0, 0.03, 1, 1])
     fig.savefig(out_path, bbox_inches="tight"); plt.close(fig)
@@ -1221,7 +1333,8 @@ class EpochCheckpointCallback(TrainerCallback):
         print(f"   epoch={epoch}  macroF1={metrics.get('eval_frame_macro_f1', 0):.4f}  "
               f"acc={metrics.get('eval_frame_accuracy', 0):.4f}  "
               f"F1+={metrics.get('eval_frame_f1_positive', 0):.4f}  "
-              f"F1_nobkg={metrics.get('eval_frame_macro_f1_nobkg', 0):.4f}")
+              f"F1_nobkg={metrics.get('eval_frame_macro_f1_nobkg', 0):.4f}  "
+              f"accPos={metrics.get('eval_frame_acc_pos', 0):.4f}")
 
         if self.track_best_state:
             cur = metrics.get(f"eval_{self.best_metric_name}")
@@ -1785,7 +1898,6 @@ def plot_test_example_predictions(run_dir: Path, phase2_best: dict, id2label: di
     if total_rows == 0:
         print("⚠️  nothing to plot"); return
 
-    class_colors = _class_color_map(id2label)
     fig, axes = plt.subplots(total_rows, 1,
                              figsize=(10, max(2, 0.85 * total_rows)),
                              squeeze=False)
@@ -1793,10 +1905,11 @@ def plot_test_example_predictions(run_dir: Path, phase2_best: dict, id2label: di
     row_i = 0
     for tier_name, recs in tiers:
         for j, p in enumerate(recs, 1):
-            strip = _render_gold_pred_pair(p["gold_raw"], p["pred_raw"],
-                                           class_colors)
+            strip = _render_gold_pred_pair(p["gold_raw"], p["pred_raw"])
             ax = axes[row_i]
             ax.imshow(strip, aspect="auto", interpolation="nearest")
+            _annotate_class_spans(ax, p["gold_raw"], id2label, row_y=0)
+            _annotate_class_spans(ax, p["pred_raw"], id2label, row_y=1)
             ax.set_yticks([0, 1]); ax.set_yticklabels(["gold", "pred"], fontsize=8)
             ax.set_xticks([])
             title_id = p["instance_id"]
@@ -1808,19 +1921,15 @@ def plot_test_example_predictions(run_dir: Path, phase2_best: dict, id2label: di
                          fontsize=8, loc="left")
             row_i += 1
 
-    legend_specs: list[tuple[tuple, str]] = []
-    for cid in sorted(class_colors):
-        if cid == 0:
-            continue
-        legend_specs.append((class_colors[cid], f"gold: {id2label[cid]}"))
-    legend_specs.extend([
+    legend_specs = [
+        (mcolors.to_rgba(COLOR_GOLD_POS),      "gold: any FP"),
         (mcolors.to_rgba(COLOR_PRED_MATCH),    "pred: correct class"),
         (mcolors.to_rgba(COLOR_PRED_MISMATCH), "pred: wrong class"),
-    ])
+        (mcolors.to_rgba(COLOR_BG),            "silent"),
+    ]
     handles = [plt.Rectangle((0, 0), 1, 1, color=c) for c, _ in legend_specs]
-    ncol = min(len(legend_specs), 6)
     fig.legend(handles, [l for _, l in legend_specs],
-               loc="lower center", ncol=ncol, fontsize=8,
+               loc="lower center", ncol=4, fontsize=8,
                bbox_to_anchor=(0.5, -0.01))
     plt.tight_layout(rect=[0, 0.02, 1, 1])
     fname = ("example_predictions_test.png" if seed == 0

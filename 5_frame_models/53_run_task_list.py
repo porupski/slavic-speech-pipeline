@@ -93,8 +93,10 @@ def load_tasks(tasks_path: Path) -> list[dict]:
 CSV_FIELDS = [
     "task_idx", "label", "target", "langs", "model_name",
     "learning_rate", "num_epochs", "batch_size", "wall_time_s",
-    "phase1_best_epoch", "phase1_macro_f1", "phase1_f1_pos", "phase1_acc", "phase1_loss",
-    "phase2_best_epoch", "phase2_macro_f1", "phase2_f1_pos", "phase2_acc", "phase2_loss",
+    "phase1_best_epoch", "phase1_macro_f1", "phase1_f1_pos",
+        "phase1_f1_nobkg", "phase1_acc_pos", "phase1_acc", "phase1_loss",
+    "phase2_best_epoch", "phase2_macro_f1", "phase2_f1_pos",
+        "phase2_f1_nobkg", "phase2_acc_pos", "phase2_acc", "phase2_loss",
     "run_dir", "error",
 ]
 
@@ -218,11 +220,15 @@ def run_one_task(task_idx: int, task: dict, args, list_root: "Path") -> dict:
             "phase1_best_epoch": phase1_best.get("epoch"),
             "phase1_macro_f1":   phase1_best.get("eval_frame_macro_f1"),
             "phase1_f1_pos":     phase1_best.get("eval_frame_f1_positive"),
+            "phase1_f1_nobkg":   phase1_best.get("eval_frame_macro_f1_nobkg"),
+            "phase1_acc_pos":    phase1_best.get("eval_frame_acc_pos"),
             "phase1_acc":        phase1_best.get("eval_frame_accuracy"),
             "phase1_loss":       phase1_best.get("eval_loss"),
             "phase2_best_epoch": phase2_best.get("epoch"),
             "phase2_macro_f1":   phase2_best.get("eval_frame_macro_f1"),
             "phase2_f1_pos":     phase2_best.get("eval_frame_f1_positive"),
+            "phase2_f1_nobkg":   phase2_best.get("eval_frame_macro_f1_nobkg"),
+            "phase2_acc_pos":    phase2_best.get("eval_frame_acc_pos"),
             "phase2_acc":        phase2_best.get("eval_frame_accuracy"),
             "phase2_loss":       phase2_best.get("eval_loss"),
             "run_dir":           str(run_dir.relative_to(PROJECT_ROOT)),
@@ -248,8 +254,9 @@ def run_one_task(task_idx: int, task: dict, args, list_root: "Path") -> dict:
 
 
 def make_comparison_plot(csv_path: Path, out_path: Path) -> None:
-    """Horizontal bar chart of macro-F1 + positive-class F1 per task, sorted
-    ascending by macro-F1. Skips failed tasks."""
+    """Horizontal bar chart per task showing the two north-star numbers
+    (binary F1_positive, macro F1 no-background) plus macro F1 for reference.
+    Rows are sorted ascending by F1_positive. Skips failed tasks."""
     import numpy as np
     import matplotlib.pyplot as plt
 
@@ -259,26 +266,30 @@ def make_comparison_plot(csv_path: Path, out_path: Path) -> None:
             if r.get("error"):
                 continue
             try:
-                r["_macro"] = float(r["phase2_macro_f1"])
                 r["_fpos"]  = float(r["phase2_f1_pos"])
+                r["_nobkg"] = float(r["phase2_f1_nobkg"])
+                r["_macro"] = float(r["phase2_macro_f1"])
             except (TypeError, ValueError):
                 continue
             rows.append(r)
     if not rows:
         print("no successful tasks to plot"); return
-    rows.sort(key=lambda r: r["_macro"])
+    rows.sort(key=lambda r: r["_fpos"])
     labels = [r["label"] for r in rows]
-    macro = [r["_macro"] for r in rows]
-    fpos  = [r["_fpos"]  for r in rows]
+    fpos   = [r["_fpos"]  for r in rows]
+    nobkg  = [r["_nobkg"] for r in rows]
+    macro  = [r["_macro"] for r in rows]
 
     y = np.arange(len(rows))
-    h = 0.4
-    fig, ax = plt.subplots(figsize=(10, max(4, 0.55 * len(rows))))
-    ax.barh(y - h/2, macro, height=h, label="macro F1",   color="#4c78a8")
-    ax.barh(y + h/2, fpos,  height=h, label="F1 positive", color="#f58518")
-    for i, (m, p) in enumerate(zip(macro, fpos)):
-        ax.text(m + 0.005, i - h/2, f"{m:.3f}", va="center", fontsize=8)
-        ax.text(p + 0.005, i + h/2, f"{p:.3f}", va="center", fontsize=8)
+    h = 0.27
+    fig, ax = plt.subplots(figsize=(10, max(4, 0.7 * len(rows))))
+    ax.barh(y + h,   fpos,  height=h, label="F1 positive (binary)", color="#f58518")
+    ax.barh(y,       nobkg, height=h, label="F1 macro no-bkg",      color="#54a24b")
+    ax.barh(y - h,   macro, height=h, label="F1 macro (ref)",       color="#4c78a8")
+    for i, (p, nb, m) in enumerate(zip(fpos, nobkg, macro)):
+        ax.text(p  + 0.005, i + h, f"{p:.3f}",  va="center", fontsize=8)
+        ax.text(nb + 0.005, i,     f"{nb:.3f}", va="center", fontsize=8)
+        ax.text(m  + 0.005, i - h, f"{m:.3f}",  va="center", fontsize=8)
     ax.set_yticks(y); ax.set_yticklabels(labels, fontsize=9)
     ax.set_xlabel("score (best TEST epoch)")
     ax.set_xlim(0, 1.05)
