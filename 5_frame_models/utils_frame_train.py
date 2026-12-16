@@ -171,40 +171,25 @@ def _add_parlaspeech_hr_fp_multiclass_targets(targets: dict) -> None:
     (built by `3_annotator/35_fp_events_to_frames.py`). Both heads share the
     same JSONL; the preset selects which label sequence the trainer consumes.
 
-    `fp_type` is 9-cls (background `"none"` + V/N/VN/NV/VNV/NVN/O/F — Mirna's
-    coarse codes). `fp_phones` is ~76-cls (background + ~75 phone codes with a
-    long tail); label_order is None so the engine builds it from the data
-    union at load time — ch5's `build_label_maps` handles that."""
+    `fp_type` is 6-cls (background `"none"` + V/N/VN/O/F — Mirna's coarse
+    codes with all mixed combos NV/VNV/NVN merged into VN). `fp_phone` is
+    12-cls (background + single-vowel a/e/i/o/u/@ + single-nasal n/m + VN for
+    pure V+N+ patterns + O for everything messy + F)."""
     hr_path = "data/processed_jsonl/parlaspeech_hr_fp_frames.jsonl"
     targets["parlaspeech_hr_fp_type_frames"] = {
         "jsonl_path":  hr_path,
         "label_key":   "fp_type",
         "task_type":   "classification",
         "level":       "frame",
-        "label_order": ["none", "V", "N", "VN", "NV", "VNV", "NVN", "O", "F"],
+        "label_order": ["none", "V", "N", "VN", "O", "F"],
     }
-    # fp_phones label_order enumerated from the HR v4 data union (75 classes
-    # incl. background). Baked in because ch5's validate_config requires a
-    # non-None label_order; a future PL/SI build would re-derive.
-    targets["parlaspeech_hr_fp_phones_frames"] = {
+    targets["parlaspeech_hr_fp_phone_frames"] = {
         "jsonl_path":  hr_path,
-        "label_key":   "fp_phones",
+        "label_key":   "fp_phone",
         "task_type":   "classification",
         "level":       "frame",
-        "label_order": [
-            "none",
-            "@", "@a", "@ai", "@ao", "@e", "@i", "@m", "@m@", "@ma", "@me",
-            "@mn", "@n", "@o", "@oi", "@u", "@ue",
-            "F", "O",
-            "a", "a@", "a@m", "ae", "ai", "am", "am@", "ame", "an", "ao",
-            "aou", "au",
-            "e", "e@", "ea", "ei", "em", "eme", "en", "eo", "eoi", "eu",
-            "i", "i@", "ia", "iou", "iu",
-            "m", "m@", "man", "mao", "meu", "mu",
-            "n", "n@", "na", "ne", "ne@", "ni",
-            "o", "o@", "o@u", "oa", "oe", "oeo", "oi", "on", "ou",
-            "u", "u@", "u@u", "ua", "ue", "ueu", "ui", "uo",
-        ],
+        "label_order": ["none", "a", "e", "i", "o", "u", "@",
+                        "n", "m", "VN", "O", "F"],
     }
 
 
@@ -343,7 +328,9 @@ class Config:
     models_dir: str = "models"
 
     # -- Best-epoch selection ------------------------------------------------
-    # "frame_macro_f1" | "frame_accuracy" | "frame_f1_positive"
+    # "frame_macro_f1" | "frame_accuracy" | "frame_f1_positive" |
+    # "frame_macro_f1_nobkg". The _nobkg variant is the multi-class north-star
+    # (positive-class F1 averaged over every non-background label).
     best_metric_classification: str = "frame_macro_f1"
 
     # -- Regression knobs (SCAFFOLD, 2026-11-02) -----------------------------
@@ -445,7 +432,8 @@ def validate_config(cfg: Config) -> None:
             f"required_frame_rate_hz must be 50 in v1, got {cfg.required_frame_rate_hz}"
         )
     if cfg.best_metric_classification not in (
-        "frame_macro_f1", "frame_accuracy", "frame_f1_positive"
+        "frame_macro_f1", "frame_accuracy", "frame_f1_positive",
+        "frame_macro_f1_nobkg",
     ):
         raise ValueError(f"best_metric_classification invalid: {cfg.best_metric_classification!r}")
 
@@ -994,7 +982,13 @@ def compute_frame_metrics(eval_pred):
       precision = TP / (TP + FP), recall = TP / (TP + FN). Punishes both
       over-eager firing (many FPs → low precision) and under-firing (many
       FNs → low recall). Use this as the north-star metric for imbalanced
-      detection tasks."""
+      BINARY detection tasks.
+    - `frame_macro_f1_nobkg` — mean of per-class F1 scores **excluding the
+      background class (index 0 in `label_order`)**. The multi-class analog of
+      `frame_f1_positive`: ignores the easy `"none"` frames, averages the F1 of
+      every real class so the long tail counts. Use this as the north-star
+      metric for imbalanced MULTI-CLASS frame detection (e.g. fp_type with
+      V/N/VN/O/F or fp_phone with a/e/i/o/u/@/n/m/VN/O/F)."""
     logits, labels = eval_pred
     preds = np.argmax(logits, axis=-1)
     mask = labels != IGNORE_INDEX
@@ -1007,7 +1001,15 @@ def compute_frame_metrics(eval_pred):
         y_true, y_pred, labels=list(range(n_classes)), average=None, zero_division=0,
     )
     f1_pos = float(per_class_f1[n_classes - 1])   # last class = positive
-    return {"frame_accuracy": acc, "frame_macro_f1": macro_f1, "frame_f1_positive": f1_pos}
+    # Macro F1 over every class EXCEPT index 0 (background). On a binary task
+    # this equals `frame_f1_positive` (only one non-background class exists).
+    f1_nobkg = float(per_class_f1[1:].mean()) if n_classes > 1 else 0.0
+    return {
+        "frame_accuracy":      acc,
+        "frame_macro_f1":      macro_f1,
+        "frame_f1_positive":   f1_pos,
+        "frame_macro_f1_nobkg": f1_nobkg,
+    }
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -1042,37 +1044,61 @@ def save_predictions_json(predictions, labels, items, out_path: Path, id2label: 
 
 
 # ── Plot palette (see ref_files/colors.md) ────────────────────────────────
-COLOR_GOLD_POS      = "#ffa500"   # orange — gold-positive frame (annotator)
+COLOR_GOLD_POS      = "#ffa500"   # orange — binary gold-positive frame (annotator)
 COLOR_PRED_MATCH    = "#1f77b4"   # blue   — pred fired AND matches gold
 COLOR_PRED_MISMATCH = "#ff5c5c"   # red    — pred fired AND does NOT match gold
 COLOR_BG            = "#f0f0f0"   # neutral gray — silent frame
 
 
-def _render_gold_pred_pair(gold_seq, pred_seq) -> np.ndarray:
+def _class_color_map(id2label: dict):
+    """Return a dict {class_idx -> RGBA} for the gold row.
+
+    Class 0 (background `"none"`) is always the neutral gray `COLOR_BG`.
+    The remaining non-background classes get a distinct categorical colour
+    from `tab20` so multi-class gold spans read as different colours (and the
+    legend below tells the reader which is which). On a binary task class 1
+    keeps the canonical orange `COLOR_GOLD_POS` — an explicit special case so
+    the existing single-positive-class plots stay visually identical."""
+    n = len(id2label)
+    colors = {0: mcolors.to_rgba(COLOR_BG)}
+    if n == 2:
+        colors[1] = mcolors.to_rgba(COLOR_GOLD_POS)
+        return colors
+    cmap = plt.get_cmap("tab20", max(20, n - 1))
+    for cid in range(1, n):
+        colors[cid] = cmap((cid - 1) % cmap.N)
+    return colors
+
+
+def _render_gold_pred_pair(gold_seq, pred_seq, class_colors: dict) -> np.ndarray:
     """Build a (2, T, 4) RGBA strip: gold row on top, pred row below.
-    - Gold row: orange where gold==positive, neutral elsewhere.
-    - Pred row: colored only where pred==positive; blue if it matches gold
-      (correct positive), red if it does not (false positive). pred==negative
-      stays neutral, so missed positives are visible as an orange top cell
-      with neutral below."""
+
+    - Gold row: each frame coloured by its gold class (background = neutral
+      gray, each real class = a distinct colour from `class_colors`). A reader
+      can tell which class the annotator painted into which span.
+    - Pred row:
+        - pred == background (0) → neutral gray;
+        - pred class == gold class (correct, non-background) → blue;
+        - pred class != gold class AND pred is non-background → red (fires the
+          WRONG class — including firing a real class on a silent frame).
+      A missed positive (gold != 0, pred == 0) stays as a coloured gold cell
+      above a neutral cell."""
     T = len(gold_seq)
     if T == 0:
         return np.zeros((2, 0, 4), dtype=float)
     strip = np.empty((2, T, 4), dtype=float)
     bg   = mcolors.to_rgba(COLOR_BG)
-    gpos = mcolors.to_rgba(COLOR_GOLD_POS)
     pmat = mcolors.to_rgba(COLOR_PRED_MATCH)
     pmis = mcolors.to_rgba(COLOR_PRED_MISMATCH)
-    # We treat "positive" as the last class in label_order (canonical convention
-    # for binary tasks — 1 in [0, 1]). Any label class ≠ 0 counts as positive
-    # so this still works if label_order ever grows past binary.
     for t in range(T):
         g = int(gold_seq[t]); p = int(pred_seq[t])
-        strip[0, t] = gpos if g != 0 else bg
-        if p != 0:
-            strip[1, t] = pmat if p == g else pmis
-        else:
+        strip[0, t] = class_colors.get(g, bg)
+        if p == 0:
             strip[1, t] = bg
+        elif p == g:
+            strip[1, t] = pmat
+        else:
+            strip[1, t] = pmis
     return strip
 
 
@@ -1082,13 +1108,14 @@ def plot_example_predictions(predictions, labels, items, out_path: Path,
     n = min(n_examples, len(items))
     if n == 0:
         return
+    class_colors = _class_color_map(id2label)
     fig, axes = plt.subplots(n, 1, figsize=(10, max(2, 0.9 * n)), squeeze=False)
     axes = axes[:, 0]
     for i in range(n):
         valid = labels[i] != IGNORE_INDEX
         gold_seq = labels[i][valid]
         pred_seq = pred_idx[i][valid]
-        strip = _render_gold_pred_pair(gold_seq, pred_seq)
+        strip = _render_gold_pred_pair(gold_seq, pred_seq, class_colors)
         ax = axes[i]
         ax.imshow(strip, aspect="auto", interpolation="nearest")
         ax.set_yticks([0, 1]); ax.set_yticklabels(["gold", "pred"], fontsize=8)
@@ -1096,14 +1123,20 @@ def plot_example_predictions(predictions, labels, items, out_path: Path,
         title = items[i]["instance_id"]
         ax.set_title(("..." + title[-57:]) if len(title) > 60 else title,
                      fontsize=8, loc="left")
-    legend_specs = [
-        (COLOR_GOLD_POS,      "gold: primary stress"),
-        (COLOR_PRED_MATCH,    "pred: correct positive"),
-        (COLOR_PRED_MISMATCH, "pred: false positive"),
-    ]
+    # Legend: one swatch per real class (gold colour) + the two pred outcomes.
+    legend_specs: list[tuple[tuple, str]] = []
+    for cid in sorted(class_colors):
+        if cid == 0:
+            continue
+        legend_specs.append((class_colors[cid], f"gold: {id2label[cid]}"))
+    legend_specs.extend([
+        (mcolors.to_rgba(COLOR_PRED_MATCH),    "pred: correct class"),
+        (mcolors.to_rgba(COLOR_PRED_MISMATCH), "pred: wrong class"),
+    ])
     handles = [plt.Rectangle((0, 0), 1, 1, color=c) for c, _ in legend_specs]
+    ncol = min(len(legend_specs), 6)
     fig.legend(handles, [l for _, l in legend_specs],
-               loc="lower center", ncol=len(legend_specs), fontsize=8,
+               loc="lower center", ncol=ncol, fontsize=8,
                bbox_to_anchor=(0.5, -0.02))
     plt.tight_layout(rect=[0, 0.03, 1, 1])
     fig.savefig(out_path, bbox_inches="tight"); plt.close(fig)
@@ -1187,7 +1220,8 @@ class EpochCheckpointCallback(TrainerCallback):
         (epoch_dir / "epoch_summary.json").write_text(json.dumps(epoch_info, indent=2))
         print(f"   epoch={epoch}  macroF1={metrics.get('eval_frame_macro_f1', 0):.4f}  "
               f"acc={metrics.get('eval_frame_accuracy', 0):.4f}  "
-              f"F1+={metrics.get('eval_frame_f1_positive', 0):.4f}")
+              f"F1+={metrics.get('eval_frame_f1_positive', 0):.4f}  "
+              f"F1_nobkg={metrics.get('eval_frame_macro_f1_nobkg', 0):.4f}")
 
         if self.track_best_state:
             cur = metrics.get(f"eval_{self.best_metric_name}")
@@ -1607,12 +1641,20 @@ def _best_test_predictions_path(run_dir: Path, phase2_best: dict) -> Path:
 
 
 def plot_test_confusion(run_dir: Path, phase2_best: dict, label2id: dict,
-                        label_order: list, show: bool = True) -> None:
+                        label_order: list, show: bool = True,
+                        exclude_background: bool = False) -> None:
     """Frame-level row-normalized confusion matrix on the best phase-2 (TEST)
     epoch — each row sums to 100 (read it as ``of the true X frames, what
     did the model call them?``). Saves to
     ``<run_dir>/confusion_matrix_test.png``. The absolute-counts matrix is
-    kept as a CSV sibling for anyone who wants the raw numbers."""
+    kept as a CSV sibling for anyone who wants the raw numbers.
+
+    When ``exclude_background=True``, the plotted CM drops the row AND column
+    for class 0 (background `"none"`) and re-normalizes against the
+    non-background row totals — useful when the silent class dominates and
+    squashes the interesting signal. Off by default so the plot matches the
+    pre-collapse convention. The full CM (including background) always lands
+    in `confusion_matrix_counts.csv` / `confusion_matrix_normalised.csv`."""
     preds_data = json.loads(_best_test_predictions_path(run_dir, phase2_best).read_text())
     y_true = [g for p in preds_data for g in p["gold_raw"]]
     y_pred = [pr for p in preds_data for pr in p["pred_raw"]]
@@ -1625,11 +1667,29 @@ def plot_test_confusion(run_dir: Path, phase2_best: dict, label2id: dict,
                        out=np.zeros_like(cm, dtype=float),
                        where=row_sums != 0) * 100.0
 
-    fig, ax = plt.subplots(figsize=(max(6, n * 1.1), max(5, n * 0.9)))
-    sns.heatmap(cm_rel, annot=True, fmt=".1f", cmap="viridis",
-                xticklabels=str_labels, yticklabels=str_labels, ax=ax)
+    # Build the plot view — drop class 0 (background) when asked and when it
+    # actually exists. Re-normalize the kept rows against their own (reduced)
+    # totals so the colour scale uses the interesting signal, not the silent
+    # majority.
+    plot_cm = cm
+    plot_labels = str_labels
+    if exclude_background and n > 1:
+        plot_cm = cm[1:, 1:]
+        plot_labels = str_labels[1:]
+    plot_row_sums = plot_cm.sum(axis=1, keepdims=True)
+    plot_rel = np.divide(plot_cm.astype(float), plot_row_sums,
+                         out=np.zeros_like(plot_cm, dtype=float),
+                         where=plot_row_sums != 0) * 100.0
+    pn = len(plot_labels)
+
+    fig, ax = plt.subplots(figsize=(max(6, pn * 1.1), max(5, pn * 0.9)))
+    sns.heatmap(plot_rel, annot=True, fmt=".1f", cmap="viridis",
+                xticklabels=plot_labels, yticklabels=plot_labels, ax=ax)
     ax.set_xlabel("predicted"); ax.set_ylabel("true")
-    ax.set_title(f"row-normalized %  — epoch {phase2_best['epoch']} on TEST")
+    title = f"row-normalized %  — epoch {phase2_best['epoch']} on TEST"
+    if exclude_background and n > 1:
+        title += f"  (background '{str_labels[0]}' excluded from plot)"
+    ax.set_title(title)
 
     plt.tight_layout()
     out = run_dir / "confusion_matrix_test.png"
@@ -1640,7 +1700,8 @@ def plot_test_confusion(run_dir: Path, phase2_best: dict, label2id: dict,
     else:
         plt.close(fig)
 
-    # Machine-readable twins of the PNG. Rows = true, columns = predicted.
+    # Machine-readable twins of the PNG — ALWAYS carry the full CM including
+    # the background row/column so a downstream tool can do its own excluding.
     _save_confusion_csvs(run_dir, cm, cm_rel, str_labels)
 
 
@@ -1724,6 +1785,7 @@ def plot_test_example_predictions(run_dir: Path, phase2_best: dict, id2label: di
     if total_rows == 0:
         print("⚠️  nothing to plot"); return
 
+    class_colors = _class_color_map(id2label)
     fig, axes = plt.subplots(total_rows, 1,
                              figsize=(10, max(2, 0.85 * total_rows)),
                              squeeze=False)
@@ -1731,7 +1793,8 @@ def plot_test_example_predictions(run_dir: Path, phase2_best: dict, id2label: di
     row_i = 0
     for tier_name, recs in tiers:
         for j, p in enumerate(recs, 1):
-            strip = _render_gold_pred_pair(p["gold_raw"], p["pred_raw"])
+            strip = _render_gold_pred_pair(p["gold_raw"], p["pred_raw"],
+                                           class_colors)
             ax = axes[row_i]
             ax.imshow(strip, aspect="auto", interpolation="nearest")
             ax.set_yticks([0, 1]); ax.set_yticklabels(["gold", "pred"], fontsize=8)
@@ -1745,14 +1808,19 @@ def plot_test_example_predictions(run_dir: Path, phase2_best: dict, id2label: di
                          fontsize=8, loc="left")
             row_i += 1
 
-    legend_specs = [
-        (COLOR_GOLD_POS,      "gold: primary stress"),
-        (COLOR_PRED_MATCH,    "pred: correct positive"),
-        (COLOR_PRED_MISMATCH, "pred: false positive"),
-    ]
+    legend_specs: list[tuple[tuple, str]] = []
+    for cid in sorted(class_colors):
+        if cid == 0:
+            continue
+        legend_specs.append((class_colors[cid], f"gold: {id2label[cid]}"))
+    legend_specs.extend([
+        (mcolors.to_rgba(COLOR_PRED_MATCH),    "pred: correct class"),
+        (mcolors.to_rgba(COLOR_PRED_MISMATCH), "pred: wrong class"),
+    ])
     handles = [plt.Rectangle((0, 0), 1, 1, color=c) for c, _ in legend_specs]
+    ncol = min(len(legend_specs), 6)
     fig.legend(handles, [l for _, l in legend_specs],
-               loc="lower center", ncol=len(legend_specs), fontsize=8,
+               loc="lower center", ncol=ncol, fontsize=8,
                bbox_to_anchor=(0.5, -0.01))
     plt.tight_layout(rect=[0, 0.02, 1, 1])
     fname = ("example_predictions_test.png" if seed == 0
