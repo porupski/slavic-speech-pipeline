@@ -123,18 +123,24 @@ def load_slice(utterance_path: Path, start_s: float, end_s: float,
 
 
 def iter_labeled(path: Path, limit: int) -> Iterable[dict]:
-    """Labeled events — each row IS a per-event WAV already cut."""
+    """Labeled events — slice [event_start, event_end] out of the source
+    utterance WAV. The per-event WAV (data/processed_audio/ParlaSpeech-HR-FP/...)
+    is NOT required to exist on disk; unifies with the unlabeled loader so
+    only ParlaSpeech-HR-v4/ utterance WAVs are needed on remote."""
     for i, r in enumerate(iter_jsonl(path)):
         if limit and i >= limit:
             break
-        audio_path = from_project_relative(r["audio_path"])
+        md = r.get("metadata") or {}
+        src = md.get("source_audio")
+        if not src:
+            continue
         yield {
             "fp_id":   r["instance_id"],
-            "audio":   audio_path,
-            "start_s": 0.0,
-            "end_s":   float(r.get("metadata", {}).get("audio_length", 0.0)) or None,
+            "audio":   from_project_relative(src),
+            "start_s": float(md.get("event_start_in_utt_s", 0.0)),
+            "end_s":   float(md.get("event_end_in_utt_s", 0.0)),
             "label":   r.get("labels", {}).get("fp_type") or "UNK",
-            "speaker": r.get("metadata", {}).get("speaker_info", {}).get("Speaker_ID") or "unknown",
+            "speaker": (md.get("speaker_info") or {}).get("Speaker_ID") or "unknown",
         }
 
 
@@ -175,11 +181,15 @@ def embed_pass(rows: list[dict], *, model, fe, device, batch_size: int,
         inputs = {k: v.to(device) for k, v in inputs.items()}
         with torch.inference_mode():
             out = model(**inputs)
-        hidden = out.last_hidden_state                 # (B, T, D)
-        mask = inputs.get("attention_mask")
-        if mask is not None:
-            mask_f = mask.to(hidden.dtype).unsqueeze(-1)
-            pooled = (hidden * mask_f).sum(dim=1) / mask_f.sum(dim=1).clamp(min=1)
+        hidden = out.last_hidden_state                 # (B, T_out, D) — frame-rate ≈ 50 Hz
+        T_out = hidden.shape[1]
+        mask_in = inputs.get("attention_mask")         # (B, T_in)   — sample-rate 16 kHz
+        if mask_in is not None and hasattr(model, "_get_feat_extract_output_lengths"):
+            in_lens  = mask_in.sum(dim=-1)
+            out_lens = model._get_feat_extract_output_lengths(in_lens).to(torch.long).clamp(max=T_out)
+            idx      = torch.arange(T_out, device=hidden.device).unsqueeze(0).expand(hidden.shape[0], T_out)
+            frame_mask = (idx < out_lens.unsqueeze(-1)).to(hidden.dtype).unsqueeze(-1)
+            pooled = (hidden * frame_mask).sum(dim=1) / frame_mask.sum(dim=1).clamp(min=1)
         else:
             pooled = hidden.mean(dim=1)
         pooled = pooled.detach().to("cpu").numpy().astype(np.float32, copy=False)
