@@ -6,6 +6,38 @@ Newest block on top. Older blocks are never edited. A correction is a new block 
 
 ---
 
+## 2026-12-22 · Sweep a tasklist with `sspx run tasklist`
+
+status: LOCAL DONE (grammar + dry-run). REMOTE PENDING end-to-end sweep.
+cmd:
+```
+mamba activate ssp
+
+# Help surface
+sspx run --help
+sspx run tasklist --help
+
+# Zero-arg: read ./task_list.json; engine auto-detected from cwd.
+cd 4_instance_models
+sspx run tasklist --dry-run                      # list the 9 rows, exit
+sspx run tasklist --mode test --limit 2 --gpu 3  # smoke run, first 2 rows
+
+cd ../5_frame_models
+sspx run tasklist --dry-run                      # list the 15 rows, exit
+sspx run tasklist --mode full --gpu 3            # live sweep (long)
+
+# Explicit path + engine override (anywhere)
+sspx run tasklist 4_instance_models/task_list_REF-2026-11-20.json --engine instance --mode demo --gpu 2
+
+# Reuse a prior list_root → rows with existing non-empty folders are SKIPPED.
+sspx run tasklist --list-dir 2026-12-22_181851_task_list --mode test --gpu 3
+```
+result (local, Lenovo): grammar wired. `sspx run --help` and `sspx run tasklist --help` render. Dry-run on `4_instance_models/task_list.json` prints 9 rows; dry-run on `5_frame_models/task_list.json` prints 15 rows. Bad mode -> exit 2, bad engine -> exit 2, bad cwd (no --engine) -> "cannot auto-detect engine from cwd", exit 2. No end-to-end sweeps on the Lenovo per policy.
+result (remote): PENDING. Run on the GPU box: `cd 4_instance_models && sspx run tasklist --mode test --limit 2 --gpu 3`. Confirm `runs/test/<ts>_task_list/task_list_summary.csv` has 2 rows and `task_list_summary.png` renders. Re-run with `--list-dir <same name>` and confirm both rows print SKIPPED.
+notes: Orchestrator is `sspx/_legacy/tasklist.py`. Each row subprocess-dispatches through the Chunk-8 shims (`sspx._legacy.instance` / `.frame`) with `SSPX_TASK_JSON=<row dict>` carrying per-row `Config` overrides (typo guard matches `43_run_task_list.py`'s) and `SSPX_RUN_DIR_OVERRIDE=<list_root>/<row.label>` pinning the output folder. Runners write `_sspx_task_result.json` at the end so the parent can aggregate metrics. CSV schema is byte-identical to `43_run_task_list.py` (instance) or `53_run_task_list.py` (frame) so Chunk 11's deprecation forwarders can drop in. Template at `_templates/tasklist.md` documents every field, precedence, and three worked examples.
+
+---
+
 ## 2026-12-22 · Train one model with `sspx train {instance,frame}`
 
 status: LOCAL DONE (dispatcher + grammar). REMOTE PENDING end-to-end run.
