@@ -6,6 +6,40 @@ Newest block on top. Older blocks are never edited. A correction is a new block 
 
 ---
 
+## 2026-12-22 · Deprecation shims — old runners forward to `sspx` (Chunk 11)
+
+status: LOCAL DONE. REMOTE PENDING one shim-invocation smoke on kt-gpu2.
+cmd:
+```
+mamba activate ssp
+
+# The six old runners still work; each prints a one-line deprecation notice
+# to stderr, then dispatches in-process to the equivalent sspx verb.
+cd 4_instance_models && python run_41_classification.py --mode test --use_gpu
+#   stderr: DEPRECATED. Use sspx train instance -m test --gpu <N>. This shim will be removed on 2027-03-01.
+cd 4_instance_models && python run_42_regression.py  --mode demo --use_gpu --target parlaspeech_hr_duration
+cd 4_instance_models && python 43_run_task_list.py   --mode test --use_gpu --limit 2 --tasks task_list_SMOKE.json
+cd 5_frame_models    && python run_51_classification.py --mode test --use_gpu
+cd 5_frame_models    && python 53_run_task_list.py   --mode test --use_gpu --limit 2
+cd 6_inference       && python run_63_frame_classification_inference.py --task fp --mode demo --use_gpu
+
+# The original pre-shim runners are preserved at <name>.legacy.py — read-only reference.
+ls 4_instance_models/*.legacy.py 5_frame_models/*.legacy.py 6_inference/*.legacy.py
+
+# --config override is NOT supported by the shim; use the sspx form or invoke .legacy.py.
+python 4_instance_models/run_41_classification.py --config /tmp/other.json
+#   stderr: DEPRECATED. --config override is not supported by the sspx shim. Use ... or invoke run_41_classification.legacy.py directly ...
+#   exit 2
+
+# run_65 (primary_stress inference) parked at 6_inference/legacy/ (untracked); use the sspx form instead.
+sspx infer --task primary_stress --mode demo --gpu 1
+```
+result (local, Lenovo): AST clean on 6 shims. `--help` renders byte-equivalent surfaces to each `.legacy.py` original (modulo docstring change). Smoke: `43_run_task_list.py --dry_run --limit 1 --tasks task_list_SMOKE.json` → stderr line `"DEPRECATED. Use sspx run tasklist task_list_SMOKE.json -m demo --dry-run --limit 1. This shim will be removed on 2027-03-01."` then sspx dry-run plan. `--config /tmp/fake_config.json` rejected with the pointer message, exit 2.
+result (remote, kt-gpu2): PENDING. One target smoke e.g. `cd 4_instance_models && python run_41_classification.py --mode test --use_gpu --target hr_bench_v1_gender` → confirm stderr notice + run folder lands at `runs/train_instance/<session>/<ts>_<...>/` (i.e. the shim's dispatch reached the current sspx engine, not the old flat path).
+notes: Seven live runners targeted in V2 Chunk 11; six were tracked (ran through `git mv <name>.py <name>.legacy.py` then had new shim written). The seventh — `6_inference/run_65_primary_stress_inference_test.py` — was untracked (never committed; working-tree-only from 2026-11-03), so `git mv` refused it. Parked under `6_inference/legacy/` (untracked) per Ivan's "legacy folder for scripts that fall outta fashion" convention. No shim for run_65 — users move to `sspx infer --task primary_stress`. The three `-WIP` scaffold runners (`run_61`, `run_62`, `run_64`) are left untouched per Ivan: they never shipped an engine, so there is nothing to forward to; sspx-side already hard-errors their quadrants with a port-plan pointer. Shim dispatch is in-process (`sys.argv` swap + `from sspx.cli import app; app()`) not subprocess, so pre-existing log redirection in tmux keeps working and the ~1 s subprocess startup overhead is skipped. Shim surfaces preserve the legacy underscore style for argparse (`--use_gpu`, `--dry_run`, `--list_dir`, `--run_name`, `--audio_dir`, `--model_name`) and the shim does the underscore→dash translation on the sspx side so `sspx --help` keeps the Typer-style dashes.
+
+---
+
 ## 2026-12-22 · Streamline `runs/` by chapter×shape + session (`--session NAME`)
 
 status: LOCAL DONE. REMOTE PENDING end-to-end smoke on the new layout.

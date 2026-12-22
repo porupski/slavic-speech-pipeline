@@ -36,6 +36,7 @@ Train and ship speech models for Slavic languages. The pipeline downloads public
 8. CER before WER on Slavic languages. Quote CER in the same sentence as any WER figure.
 9. FP model ranking metric is `f1_nobkg × f1_pos × acc_pos`. `macro_f1` is inflated by the background class.
 10. Never train `fp_phone` on the LDA bootstrap JSONL. The `phone` field is `none` in every row.
+11. Reserved for the future plugin layer (DLC design, v1 aligned 2026-12-22, build deferred to post-chunk-13): `plugin.yaml` is the reserved manifest filename at each plugin's root. `~/.sspx/plugins/<name>/` is the installed-plugin path. `<sspx-repo>/plugins/<name>/` is the dev-mode symlink target. No chunk before chunk-14 (plugin epic) may land code that uses these names for anything else. Full design: `ref_files/2026-12-22_sspx_plugin_architecture_v1.md`.
 
 ## Schema
 
