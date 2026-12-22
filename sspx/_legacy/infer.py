@@ -21,7 +21,8 @@ TASKS_JSON = CHAPTER_DIR / "6_tasks.json"
 CONFIG_JSON = CHAPTER_DIR / "6_config.json"
 
 RUNNERS: dict[str, Path] = {
-    "frame_classification": CHAPTER_DIR / "run_63_frame_classification_inference.py",
+    # Chunk 11.1 (2026-12-23): point at .legacy.py — see sspx/_legacy/instance.py for rationale.
+    "frame_classification": CHAPTER_DIR / "run_63_frame_classification_inference.legacy.py",
 }
 
 _WIP_POINTER = {

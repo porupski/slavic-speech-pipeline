@@ -19,7 +19,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 CHAPTER_DIR = REPO_ROOT / "5_frame_models"
 
 RUNNERS: dict[str, Path] = {
-    "classification": CHAPTER_DIR / "run_51_classification.py",
+    # Chunk 11.1 (2026-12-23): point at .legacy.py — see sspx/_legacy/instance.py for rationale.
+    "classification": CHAPTER_DIR / "run_51_classification.legacy.py",
 }
 
 

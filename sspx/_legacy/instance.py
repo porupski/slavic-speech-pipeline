@@ -20,8 +20,13 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 CHAPTER_DIR = REPO_ROOT / "4_instance_models"
 
 RUNNERS: dict[str, Path] = {
-    "classification": CHAPTER_DIR / "run_41_classification.py",
-    "regression":     CHAPTER_DIR / "run_42_regression.py",
+    # Chunk 11.1 (2026-12-23): point at .legacy.py because run_41/42_*.py are now deprecation
+    # shims that forward BACK to sspx (= infinite loop). The .legacy.py siblings are the
+    # authoritative engines. The V2 spec's "untouched reference" framing of .legacy.py was
+    # architecturally incomplete — sspx itself must dispatch into a real engine, and after
+    # chunk 11 the engines only exist here.
+    "classification": CHAPTER_DIR / "run_41_classification.legacy.py",
+    "regression":     CHAPTER_DIR / "run_42_regression.legacy.py",
 }
 
 
