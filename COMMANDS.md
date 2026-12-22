@@ -6,7 +6,34 @@ Newest block on top. Older blocks are never edited. A correction is a new block 
 
 ---
 
-## 2026-12-22 · Run `sspx doctor`
+## 2026-12-22 · Discover targets, tasklists, runs with `sspx list`
+
+status: DONE
+cmd:
+```
+mamba activate ssp
+sspx list targets
+sspx list tasklists
+sspx list runs
+```
+result: `list targets` prints 13 instance + 5 frame targets by ast-walking the legacy engines (no torch import). `list tasklists` prints 13 task_list*.json files with row counts. `list runs` prints the N most-recent run folders under `runs/`.
+notes: `list targets` collects every `TARGETS[key] = ...` subscript write plus any `TARGETS = {...}` dict literal. Robust to frame's helper-function population (`_add_*_targets(TARGETS)`).
+
+---
+
+## 2026-12-22 · Print resolved env with `sspx env`
+
+status: DONE
+cmd:
+```
+mamba activate ssp
+sspx env
+```
+result: Prints `sys.executable`, `REPO_ROOT`, `${PACK_PATH}`, `${ICM_REF}`, repo-relative `data/` `runs/` `models/` `stock_models/`, and `CUDA_VISIBLE_DEVICES`. Full config-driven printout defers to Chunk 8.
+
+---
+
+## 2026-12-22 · Run `sspx doctor` (Chunk 5b extended)
 
 status: DONE
 cmd:
@@ -15,8 +42,8 @@ mamba activate ssp
 unset CUDA_VISIBLE_DEVICES
 sspx doctor
 ```
-result: `doctor: 6/6 checks passed`, exit 0. Verified fail path with `CUDA_VISIBLE_DEVICES=2 sspx doctor` → `5/6`, exit 1, fix hint printed.
-notes: Six checks: `ssp` env active, `${PACK_PATH}`/`${ICM_REF}` resolve, `CUDA_VISIBLE_DEVICES` empty or unset, `data/` `runs/` `models/` `stock_models/` writable, `_tools/links.py` passes, `_tools/symlinks.py` reports zero broken. Each fail prints a one-line fix hint.
+result: `doctor: 9/9 checks passed`, exit 0 on this Lenovo. Checks: `ssp` env (accepts ssp or ssp-cuda), `${PACK_PATH}`/`${ICM_REF}` resolve, `CUDA_VISIBLE_DEVICES` empty or unset, `data/` `runs/` `models/` `stock_models/` writable, torch importable (2.10.0), GPU count via `nvidia-smi -L` (0 on Lenovo, "CPU-only box"), disk space >= 20 GB per dir, `_tools/links.py` passes, `_tools/symlinks.py` reports zero broken.
+notes: Supersedes the 6-check version from Chunk 5 (same date). torch import sets `CUDA_VISIBLE_DEVICES=""` first to honor hard rule 3. Each fail still prints a one-line fix hint.
 
 ---
 

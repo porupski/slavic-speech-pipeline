@@ -61,18 +61,20 @@ Train and ship speech models for Slavic languages. The pipeline downloads public
 6. `5_frame_models` trains 50 Hz frame-level classifiers and regressors. Writes to `runs/` and `models/`.
 7. `6_inference` runs a trained model on new audio. Writes predictions to `data/runs/<timestamp>/`.
 
-## Package layout (target, after Chunk 4)
+## Package layout (target, after Chunk 4b)
 
 ```
 sspx/
 ├── cli.py             typer app, dispatch only
-├── commands/          one file per verb
-├── config.py          layered resolution
-├── paths.py           SSP_DATA, SSP_MODELS, SSP_RUNS
-├── logging.py         run.log + events.jsonl
-├── _legacy/           v0 shims that call utils_*_train.py
-└── defaults/          bundled config.toml and factory assets
+├── commands/          one file per verb (download, prep, train, run, infer, doctor, list, env, new)
+├── config.py          layered resolution (wires in Chunk 8)
+├── paths.py           SSP_DATA, SSP_MODELS, SSP_RUNS (wires in Chunk 7)
+├── logging.py         run.log + events.jsonl (wires in Chunk 8)
+├── _legacy/           v0 shims that call utils_*_train.py (wires in Chunk 8)
+└── defaults/          bundled config.toml and factory assets (wires in Chunk 8)
 ```
+
+**Verb grammar (locked).** `version`, `doctor`, `env`, `download {hf,clarin}`, `prep dataset`, `train {instance,frame}`, `run tasklist`, `list {targets,tasklists,runs}`, `infer`, `new`. The `new` verb is a scaffolder intended for `new tasklist` / `new config` / `new dataset`; scope not pinned, stub only.
 
 ## Links
 
