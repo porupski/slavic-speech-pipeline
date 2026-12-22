@@ -6,6 +6,42 @@ Newest block on top. Older blocks are never edited. A correction is a new block 
 
 ---
 
+## 2026-12-22 · Run inference on new audio with `sspx infer`
+
+status: LOCAL DONE (dispatcher + grammar). REMOTE PENDING end-to-end run.
+cmd:
+```
+mamba activate ssp
+
+# Help surface
+sspx infer --help
+
+# Frame classification -- the live quadrant. Two tasks ship: fp, primary_stress.
+sspx infer --task fp              --mode demo --gpu 1
+sspx infer --task primary_stress  --mode demo --gpu 1
+
+# Override the audio folder; the engine walks it (point at a FOLDER, not a file).
+sspx infer --task fp --mode full --gpu 1 --audio data/inference_input/parliamentary
+
+# Pin a specific model checkpoint; override the registry's model_name.
+sspx infer --task primary_stress --mode full --gpu 1 \
+    --model-name runs/grid_20260828-115757/classla_lr1e5_25ep/_model/best_model
+
+# WIP quadrants (frame_regression, instance_classification, instance_regression)
+# hard-error with a port-plan pointer -- no silent fallthrough.
+sspx infer --task gender          # exits 1 once a 'gender' row exists in instance_classification
+sspx infer --task does_not_exist  # exits 1 with the list of known tasks
+
+# Equivalence note: run_65_primary_stress_inference_test.py is a hard-coded
+# convenience wrapper around utils_frame_infer with TASK='primary_stress'.
+# `sspx infer --task primary_stress` does the same thing. Prefer the sspx form.
+```
+result (local, Lenovo): grammar wired. `sspx infer --help` renders with --task / --mode / --gpu / --audio / --model-name / --run-name. Missing --task -> "--task is required", exit 2. Unknown task -> "task 'X' not found in 6_tasks.json. Known tasks: ['fp', 'primary_stress']", exit 1. Bad --mode -> "--mode must be test|demo|full", exit 2. WIP quadrants raise NotImplementedError with pointers to 61/62/64-WIP + utils_instance_infer.py's port plan (verified with monkey-patched 6_tasks.json). No actual inference runs on the Lenovo per policy.
+result (remote, kt-gpu2): PENDING. First verify target: `sspx infer --task fp --mode demo --gpu 1`. Confirm `runs/<ts>_<data>_<model_tag>_fp_frame_classification/inference.jsonl` exists, row count matches the cap_files, and `raw_events` + `postproc_events` arrays are populated.
+notes: Dispatcher is `sspx/_legacy/infer.py`. It reads `6_tasks.json`, finds the task's quadrant (scanning all four), and forwards to `6_inference/run_63_frame_classification_inference.py` with `--task`, `--mode`, `--audio_dir`, `--model_name`, `--run_name`, `--use_gpu`. `--gpu N` sets `SSPX_GPU_OVERRIDE=N` in the subprocess env; `run_63_*.py` got the same one-line patch as `run_41/42/51` (env var wins over `shared.reserved_gpu`). Output path follows chapter convention via `utils_frame_infer.make_run_name` (`{YYYY-MM-DD}_{HHMMSS}_{data}_{model_tag}_{task_name}_classification/`). Snapshot files (`config_snapshot.json`, `env_snapshot.txt`, `sspx_version.txt`) and `.done_<phase>` resume sentinels land in Chunk 12 per its spec.
+
+---
+
 ## 2026-12-22 · Sweep a tasklist with `sspx run tasklist`
 
 status: DONE (verified end-to-end on GPU box; both engines)
