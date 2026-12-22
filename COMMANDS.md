@@ -6,6 +6,37 @@ Newest block on top. Older blocks are never edited. A correction is a new block 
 
 ---
 
+## 2026-12-22 · Train one model with `sspx train {instance,frame}`
+
+status: LOCAL DONE (dispatcher + grammar). REMOTE PENDING end-to-end run.
+cmd:
+```
+mamba activate ssp
+
+# Help surface (local)
+sspx train --help
+sspx train instance --help
+sspx train frame --help
+
+# Instance classification, CPU (local smoke)
+sspx list targets                                   # pick a target
+sspx train instance -t hr_bench_v1_gender -m test   # test mode, CPU
+
+# Instance regression (dispatches to run_42)
+sspx train instance -t parlaspeech_si_sentiment_regr_200h -m test --task-type regression
+
+# Frame classification, GPU (remote)
+sspx train frame -t parlaspeech_hr_fp_frames -m test --gpu 3
+
+# Frame regression (hard error, as designed)
+sspx train frame -t X --task-type regression        # exits 1 with pointer
+```
+result (local, Lenovo): grammar wired. `sspx train --help` and the two sub-verb helps render with --target / --mode / --task-type / --gpu / --model-name. Frame regression -> "not wired yet — see 52_train_frame_regression-WIP.py and project_fp_regression_head memory", exit 1. Bad mode -> "--mode must be test|demo|full", exit 2. No actual training runs on the Lenovo per policy.
+result (remote): PENDING. Run on the GPU box: `git fetch && git checkout ssp-cli && git pull && pip install -e . && sspx train instance -t hr_bench_v1_gender -m test --gpu 3` and confirm a run folder lands under `runs/`.
+notes: Dispatches through `sspx/_legacy/instance.py` (run_41 / run_42 based on --task-type) and `sspx/_legacy/frame.py` (run_51). `--gpu N` sets `SSPX_GPU_OVERRIDE=N` in the subprocess env and passes `--use_gpu`; the three child runners read `SSPX_GPU_OVERRIDE` with a one-line edit (falls back to `shared.reserved_gpu` from the per-chapter config when unset). Snapshot files (`config_snapshot.json`, `env_snapshot.txt`, `sspx_version.txt`) that V2 Chunk 8's verify names explicitly are deferred to Chunk 12 per that chunk's spec.
+
+---
+
 ## 2026-12-22 · Prep a corpus to canonical JSONL with `sspx prep dataset`
 
 status: LOCAL DONE (dispatcher + grammar). REMOTE PENDING end-to-end run.
