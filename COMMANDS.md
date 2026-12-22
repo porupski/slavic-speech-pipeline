@@ -8,7 +8,7 @@ Newest block on top. Older blocks are never edited. A correction is a new block 
 
 ## 2026-12-22 · Sweep a tasklist with `sspx run tasklist`
 
-status: LOCAL DONE (grammar + dry-run). REMOTE PENDING end-to-end sweep.
+status: DONE (verified end-to-end on GPU box; both engines)
 cmd:
 ```
 mamba activate ssp
@@ -17,30 +17,33 @@ mamba activate ssp
 sspx run --help
 sspx run tasklist --help
 
-# Zero-arg: read ./task_list.json; engine auto-detected from cwd.
+# Preferred smoke recipe: 2-row gender sweep, 4 epochs, visible metric movement in ~2 minutes.
 cd 4_instance_models
+sspx run tasklist task_list_SMOKE.json --mode test --gpu 1
+
+# Zero-arg: read ./task_list.json; engine auto-detected from cwd.
 sspx run tasklist --dry-run                      # list the 9 rows, exit
-sspx run tasklist --mode test --limit 2 --gpu 3  # smoke run, first 2 rows
+sspx run tasklist --mode test --limit 2 --gpu 1  # smoke run, first 2 rows (BUT: fp_type/sentiment caps don't converge; see SMOKE recipe above)
 
 cd ../5_frame_models
 sspx run tasklist --dry-run                      # list the 15 rows, exit
-sspx run tasklist --mode full --gpu 3            # live sweep (long)
+sspx run tasklist --mode full --gpu 1            # live sweep (long)
 
 # Explicit path + engine override (anywhere)
-sspx run tasklist 4_instance_models/task_list_REF-2026-11-20.json --engine instance --mode demo --gpu 2
+sspx run tasklist 4_instance_models/task_list_REF-2026-11-20.json --engine instance --mode demo --gpu 1
 
-# Reuse a prior list_root → rows with existing non-empty folders are SKIPPED.
-sspx run tasklist --list-dir 2026-12-22_181851_task_list --mode test --gpu 3
+# Reuse a prior list_root -> rows with existing non-empty folders are SKIPPED.
+sspx run tasklist --list-dir 2026-12-22_184500_task_list --mode test --gpu 1
 ```
-result (local, Lenovo): grammar wired. `sspx run --help` and `sspx run tasklist --help` render. Dry-run on `4_instance_models/task_list.json` prints 9 rows; dry-run on `5_frame_models/task_list.json` prints 15 rows. Bad mode -> exit 2, bad engine -> exit 2, bad cwd (no --engine) -> "cannot auto-detect engine from cwd", exit 2. No end-to-end sweeps on the Lenovo per policy.
-result (remote): PENDING. Run on the GPU box: `cd 4_instance_models && sspx run tasklist --mode test --limit 2 --gpu 3`. Confirm `runs/test/<ts>_task_list/task_list_summary.csv` has 2 rows and `task_list_summary.png` renders. Re-run with `--list-dir <same name>` and confirm both rows print SKIPPED.
-notes: Orchestrator is `sspx/_legacy/tasklist.py`. Each row subprocess-dispatches through the Chunk-8 shims (`sspx._legacy.instance` / `.frame`) with `SSPX_TASK_JSON=<row dict>` carrying per-row `Config` overrides (typo guard matches `43_run_task_list.py`'s) and `SSPX_RUN_DIR_OVERRIDE=<list_root>/<row.label>` pinning the output folder. Runners write `_sspx_task_result.json` at the end so the parent can aggregate metrics. CSV schema is byte-identical to `43_run_task_list.py` (instance) or `53_run_task_list.py` (frame) so Chunk 11's deprecation forwarders can drop in. Template at `_templates/tasklist.md` documents every field, precedence, and three worked examples.
+result (local, Lenovo): grammar wired. `sspx run --help` and `sspx run tasklist --help` render. Dry-run on `4_instance_models/task_list.json` prints 9 rows; dry-run on `5_frame_models/task_list.json` prints 15 rows. Bad mode -> exit 2, bad engine -> exit 2, bad cwd (no --engine) -> "cannot auto-detect engine from cwd", exit 2.
+result (remote, kt-gpu2): both engines ran clean end-to-end on 2026-12-22 ~18:45 (ssp-cli @ 2026-12-22 commit). Chapter-4: 2 instance rows (sentiment-3 on ROG-Dia) -> CSV + PNG + per-task folders landed under `runs/test/2026-12-22_184153_task_list/`, total 3m 7s. Chapter-5: 2 frame rows (fp_type on parlaspeech-hr) -> same artifact set under `runs/test/2026-12-22_184500_task_list/`, total 2m 51s. Both sweeps produced duds (no metric movement) -- expected: fp_type and sentiment-3 do not converge on test-mode caps (64/16/16). Use `task_list_SMOKE.json` (gender, 4 epochs) for honest "is it broken?" smoke tests.
+notes: Orchestrator is `sspx/_legacy/tasklist.py`. Each row subprocess-dispatches through the Chunk-8 shims (`sspx._legacy.instance` / `.frame`) with `SSPX_TASK_JSON=<row dict>` carrying per-row `Config` overrides (typo guard matches `43_run_task_list.py`'s) and `SSPX_RUN_DIR_OVERRIDE=<list_root>/<row.label>` pinning the output folder. Runners write `_sspx_task_result.json` at the end so the parent can aggregate metrics. CSV schema is byte-identical to `43_run_task_list.py` (instance) or `53_run_task_list.py` (frame) so Chunk 11's deprecation forwarders can drop in. Template at `_templates/tasklist.md` documents every field, precedence, and three worked examples. `--gpu 1` is the current standing default on the shared GPU box (the free slot moves; `1` is pinned until further notice).
 
 ---
 
 ## 2026-12-22 · Train one model with `sspx train {instance,frame}`
 
-status: LOCAL DONE (dispatcher + grammar). REMOTE PENDING end-to-end run.
+status: DONE (verified end-to-end on GPU box)
 cmd:
 ```
 mamba activate ssp
@@ -58,13 +61,13 @@ sspx train instance -t hr_bench_v1_gender -m test   # test mode, CPU
 sspx train instance -t parlaspeech_si_sentiment_regr_200h -m test --task-type regression
 
 # Frame classification, GPU (remote)
-sspx train frame -t parlaspeech_hr_fp_frames -m test --gpu 3
+sspx train frame -t parlaspeech_hr_fp_frames -m test --gpu 1
 
 # Frame regression (hard error, as designed)
 sspx train frame -t X --task-type regression        # exits 1 with pointer
 ```
-result (local, Lenovo): grammar wired. `sspx train --help` and the two sub-verb helps render with --target / --mode / --task-type / --gpu / --model-name. Frame regression -> "not wired yet — see 52_train_frame_regression-WIP.py and project_fp_regression_head memory", exit 1. Bad mode -> "--mode must be test|demo|full", exit 2. No actual training runs on the Lenovo per policy.
-result (remote): PENDING. Run on the GPU box: `git fetch && git checkout ssp-cli && git pull && pip install -e . && sspx train instance -t hr_bench_v1_gender -m test --gpu 3` and confirm a run folder lands under `runs/`.
+result (local, Lenovo): grammar wired. `sspx train --help` and the two sub-verb helps render with --target / --mode / --task-type / --gpu / --model-name. Frame regression -> "not wired yet -- see 52_train_frame_regression-WIP.py and project_fp_regression_head memory", exit 1. Bad mode -> "--mode must be test|demo|full", exit 2. No actual training runs on the Lenovo per policy.
+result (remote, kt-gpu2): `sspx train instance -t hr_bench_v1_gender -m test --gpu 1` ran end-to-end on 2026-12-22 18:21; run folder `runs/test/2026-12-22_181851_ParlaSpeech-HR-benchmark-v1_tiny-random-w2v2_speaker_gender_classification/` matches the naming contract; both phases converged, best_model saved, total wall time 14 s.
 notes: Dispatches through `sspx/_legacy/instance.py` (run_41 / run_42 based on --task-type) and `sspx/_legacy/frame.py` (run_51). `--gpu N` sets `SSPX_GPU_OVERRIDE=N` in the subprocess env and passes `--use_gpu`; the three child runners read `SSPX_GPU_OVERRIDE` with a one-line edit (falls back to `shared.reserved_gpu` from the per-chapter config when unset). Snapshot files (`config_snapshot.json`, `env_snapshot.txt`, `sspx_version.txt`) that V2 Chunk 8's verify names explicitly are deferred to Chunk 12 per that chunk's spec.
 
 ---
