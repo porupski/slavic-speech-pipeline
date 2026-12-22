@@ -1,0 +1,3 @@
+# sspx/defaults/config-WIP.toml
+# Chunk 4b scaffold. Bundled defaults ship here in Chunk 8 (instance + frame
+# defaults, color palette pointer). Rename to drop -WIP when the engine lands.

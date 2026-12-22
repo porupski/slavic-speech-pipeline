@@ -1,12 +1,18 @@
 """sspx doctor — health check the environment.
 
-Runs six checks and prints one line per check. Exits 0 if all pass, 1 if any
+version:  2026-12-22 13:35
+author:   Ivan Porupski
+changed:  Chunk 5b — add script-header; add torch build, GPU count (via nvidia-smi),
+          disk space, broaden env check to accept ssp or ssp-cuda.
+
+Runs ten checks and prints one line per check. Exits 0 if all pass, 1 if any
 fail. The pointer convention for ${PACK_PATH} / ${ICM_REF} lives in
 .local/paths.md (gitignored); see .local/paths.md.example for the format.
 """
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -14,9 +20,10 @@ from pathlib import Path
 import typer
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-SSP_PYTHON = "/home/ivan/miniforge3/envs/ssp/bin/python"
+SSP_ENVS = ("ssp", "ssp-cuda")
 PATHS_FILE = REPO_ROOT / ".local" / "paths.md"
 WRITABLE_DIRS = ("data", "runs", "models", "stock_models")
+DISK_MIN_GB = 20
 
 
 def _emit(ok: bool, msg: str, fix: str | None = None) -> bool:
@@ -29,14 +36,13 @@ def _emit(ok: bool, msg: str, fix: str | None = None) -> bool:
 
 def _check_ssp_env() -> bool:
     exe = sys.executable
-    if exe == SSP_PYTHON:
-        return _emit(True, f"ssp env active ({exe})")
-    if "/envs/ssp/" in exe:
-        return _emit(True, f"ssp env on PATH ({exe})")
+    for env_name in SSP_ENVS:
+        if f"/envs/{env_name}/" in exe:
+            return _emit(True, f"{env_name} env active ({exe})")
     return _emit(
         False,
         f"ssp env not active (python is {exe})",
-        "mamba activate ssp",
+        f"mamba activate ssp  # or ssp-cuda",
     )
 
 
@@ -118,6 +124,57 @@ def _check_dirs() -> bool:
     return ok
 
 
+def _check_torch() -> bool:
+    os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
+    try:
+        import torch
+    except ImportError as exc:
+        return _emit(
+            False,
+            f"torch not importable ({exc.__class__.__name__})",
+            "pip install torch  # match the ssp env pin",
+        )
+    return _emit(True, f"torch {torch.__version__} importable")
+
+
+def _check_gpu_count() -> bool:
+    try:
+        result = subprocess.run(
+            ["nvidia-smi", "-L"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return _emit(True, "nvidia-smi not on PATH (CPU-only box)")
+    if result.returncode != 0:
+        return _emit(
+            False,
+            f"nvidia-smi failed (rc={result.returncode})",
+            "check NVIDIA driver install",
+        )
+    lines = [line for line in result.stdout.splitlines() if line.strip().startswith("GPU ")]
+    return _emit(True, f"{len(lines)} GPU(s) visible to nvidia-smi")
+
+
+def _check_disk() -> bool:
+    ok = True
+    for name in WRITABLE_DIRS:
+        path = REPO_ROOT / name
+        if not path.is_dir():
+            continue
+        free_gb = shutil.disk_usage(path).free / (1024 ** 3)
+        if free_gb < DISK_MIN_GB:
+            ok = _emit(
+                False,
+                f"{name}/ has {free_gb:.1f} GB free (< {DISK_MIN_GB} GB)",
+                f"free disk on the filesystem holding {path}",
+            ) and ok
+        else:
+            _emit(True, f"{name}/ has {free_gb:.1f} GB free")
+    return ok
+
+
 def _run_tool(script: str) -> tuple[bool, str]:
     path = REPO_ROOT / "_tools" / script
     if not path.exists():
@@ -129,8 +186,8 @@ def _run_tool(script: str) -> tuple[bool, str]:
         text=True,
     )
     stdout = (result.stdout or "").strip().splitlines()
-    tail = stdout[-1] if stdout else (result.stderr or "").strip().splitlines()[-1:] or [""]
-    tail_line = tail if isinstance(tail, str) else (tail[0] if tail else "")
+    tail = stdout[-1] if stdout else ((result.stderr or "").strip().splitlines()[-1:] or [""])[0]
+    tail_line = tail if isinstance(tail, str) else ""
     return result.returncode == 0, tail_line
 
 
@@ -163,6 +220,9 @@ def doctor() -> None:
         _check_pointers,
         _check_cuda_env,
         _check_dirs,
+        _check_torch,
+        _check_gpu_count,
+        _check_disk,
         _check_links,
         _check_symlinks,
     )
