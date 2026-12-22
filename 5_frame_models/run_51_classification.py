@@ -49,7 +49,8 @@ def main() -> None:
 
     # ── Environment — MUST precede the utils import ─────────────────────────
     os.environ.setdefault("MPLBACKEND", "Agg")
-    reserved_gpu = json.loads(Path(args.config).read_text())["shared"].get("reserved_gpu", "2")
+    # Chunk 8: SSPX_GPU_OVERRIDE (set by `sspx train ... --gpu N`) wins over 5_config.json.
+    reserved_gpu = os.environ.get("SSPX_GPU_OVERRIDE") or json.loads(Path(args.config).read_text())["shared"].get("reserved_gpu", "2")
     if args.use_gpu:
         os.environ["CUDA_VISIBLE_DEVICES"] = reserved_gpu
         print(f"🚀 GPU mode — CUDA_VISIBLE_DEVICES={reserved_gpu}")

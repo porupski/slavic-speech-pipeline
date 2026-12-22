@@ -12,6 +12,7 @@ from sspx.commands import download as download_cmd
 from sspx.commands import env as env_cmd
 from sspx.commands import list as list_cmd
 from sspx.commands import prep as prep_cmd
+from sspx.commands import train as train_cmd
 
 app = typer.Typer(
     name="sspx",
@@ -42,20 +43,7 @@ app.add_typer(download_cmd.download_app, name="download")
 app.add_typer(prep_cmd.prep_app, name="prep")
 
 
-train_app = typer.Typer(no_args_is_help=True, help="Train an instance or frame model. (Chunk 8)")
-app.add_typer(train_app, name="train")
-
-
-@train_app.command("instance")
-def train_instance() -> None:
-    """Train one instance-level model. (Chunk 8)"""
-    _not_yet("train instance", "8")
-
-
-@train_app.command("frame")
-def train_frame() -> None:
-    """Train one frame-level model. (Chunk 8)"""
-    _not_yet("train frame", "8")
+app.add_typer(train_cmd.train_app, name="train")
 
 
 run_app = typer.Typer(no_args_is_help=True, help="Run a tasklist sweep. (Chunk 9)")
