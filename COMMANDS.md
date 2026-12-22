@@ -6,6 +6,32 @@ Newest block on top. Older blocks are never edited. A correction is a new block 
 
 ---
 
+## 2026-12-22 · Prep a corpus to canonical JSONL with `sspx prep dataset`
+
+status: LOCAL DONE (dispatcher + grammar). REMOTE PENDING end-to-end run.
+cmd:
+```
+mamba activate ssp
+
+# Help and discovery
+sspx prep --help
+sspx prep dataset --help           # lists the 5 keys in the argument hint
+
+# Keys: rog-art | rog-dia | parlaspeech | ps-bench-v1 | ps-bench-v3
+# Modes: test | demo | full (test honored by rog-art, rog-dia, parlaspeech;
+#        ps-bench-v1 is superseded; ps-bench-v3 has a stub test_mode, not wired)
+
+# Example (remote, GPU box):
+sspx prep dataset ps-bench-v1                      # smallest, downloads via HF load_dataset
+sspx prep dataset rog-art --mode test              # test_mode=True, writes to data/test_processed_jsonl/
+sspx prep dataset parlaspeech --mode test          # same pattern
+```
+result (local, Lenovo): grammar wired. `sspx prep --help` and `sspx prep dataset --help` render. Bad key -> "Unknown dataset key 'nope'. Valid keys: [...]", exit 1. Bad mode -> "--mode must be test|demo|full", exit 2. No end-to-end prep runs on the Lenovo per policy (no downloads on this box).
+result (remote): PENDING. Run on the GPU box: `git fetch && git checkout ssp-cli && pip install -e . && sspx prep dataset ps-bench-v1` and confirm the JSONL in `data/processed_jsonl/` matches the reference.
+notes: Dispatches through `sspx/_legacy/prep.py` which maps the 5 keys to script paths and runs each via `python -u <script>` in a subprocess with `SSPX_MODE=<mode>` in the environment. The three mode-aware scripts (`11a`, `11b`, `11c`) read `SSPX_MODE` right after `cfg = Config()` and set `cfg.test_mode = True` when it is `test`. `11e` has a stub `test_mode` field for interface parity but no wiring. `11d` is superseded; no test mode planned.
+
+---
+
 ## 2026-12-22 · Download a CLARIN corpus or HF repo with `sspx download`
 
 status: DONE
