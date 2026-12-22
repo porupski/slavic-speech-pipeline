@@ -84,7 +84,8 @@
     },
     "demo": {
       "cap_train": 4000, "cap_dev": 1000, "cap_test": 1000,
-      "num_epochs": 3, "batch_size": 8, "grad_accum": 4
+      "num_epochs": 3, "batch_size": 8, "grad_accum": 4,
+      "runs_dir": "runs/demo", "models_dir": "models/demo"
     },
     "full": {
       "model_name": "facebook/w2v-bert-2.0",

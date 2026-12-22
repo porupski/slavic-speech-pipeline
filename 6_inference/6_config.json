@@ -24,8 +24,8 @@
     },
 
     "modes": {
-        "test": { "cap_files": 2  },
-        "demo": { "cap_files": 10 },
+        "test": { "cap_files": 2,  "runs_dir": "runs/test" },
+        "demo": { "cap_files": 10, "runs_dir": "runs/demo" },
         "full": { "cap_files": null }
     }
 }

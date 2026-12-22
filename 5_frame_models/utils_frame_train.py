@@ -1714,16 +1714,27 @@ BUCKET = "train_frame"   # Chunk 10.5: fixed bucket under runs/ and models/
 
 
 def make_run_dirs(cfg: Config, train_records: list[dict]) -> tuple[Path, Path, str]:
-    # Naming contract: runs/train_frame/<session>/{YYYY-MM-DD}_{HHMMSS}_{data}_{model_tag}_{task}/
-    # Timestamp first inside the session → chronological sort inside a session.
-    # Colon-free time keeps the name portable (Windows, URL, CLI).
+    # Naming contract (full mode):     runs/train_frame/<session>/{YYYY-MM-DD}_{HHMMSS}_{data}_{model_tag}_{task}/
+    # Naming contract (test/demo):     runs/{mode}/{YYYY-MM-DD}_{HHMMSS}_{data}_{model_tag}_{task}/   (nuke-before-create)
+    # Timestamp first → chronological sort. Colon-free time keeps the name portable (Windows, URL, CLI).
     dataset_name = train_records[0]["dataset"]
     ts = datetime.now().strftime("%Y-%m-%d_%H%M%S")
     m_tag = model_tag(cfg.model_name)
     run_name = f"{ts}_{dataset_name}_{m_tag}_{cfg.label_key}"
     session = cfg.session or dataset_name
-    run_dir   = udp.from_project_relative(cfg.runs_dir)   / BUCKET / session / run_name
-    model_dir = udp.from_project_relative(cfg.models_dir) / BUCKET / session / run_name
+    if cfg.run_mode in ("test", "demo"):
+        # Chunk 11.2 throwaway: flat under cfg.runs_dir (default runs/<mode>/), nuke tree first.
+        run_root   = udp.from_project_relative(cfg.runs_dir)
+        model_root = udp.from_project_relative(cfg.models_dir)
+        if run_root.exists():
+            shutil.rmtree(run_root)
+        if model_root.exists():
+            shutil.rmtree(model_root)
+        run_dir   = run_root / run_name
+        model_dir = model_root / run_name
+    else:
+        run_dir   = udp.from_project_relative(cfg.runs_dir)   / BUCKET / session / run_name
+        model_dir = udp.from_project_relative(cfg.models_dir) / BUCKET / session / run_name
     run_dir.mkdir(parents=True, exist_ok=True)
     model_dir.mkdir(parents=True, exist_ok=True)
     _tee_stdout(run_dir)   # currently a no-op; see docstring for shell-level tee

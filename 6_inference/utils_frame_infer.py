@@ -34,6 +34,7 @@ from __future__ import annotations
 import json
 import os
 import random
+import shutil
 import sys
 import time
 from dataclasses import dataclass
@@ -627,11 +628,18 @@ def run_inference(cfg: Config, run_name: str | None = None) -> dict:
     device = resolve_device(cfg)
     print_config_summary(cfg, device)
 
-    # Prepare output dirs — Chunk 10.5 bucket + session layout.
-    #   runs/inference_frame/<session>/<run_name>/
+    # Prepare output dir.
+    #   full mode:       runs/inference_frame/<session>/<run_name>/   (Chunk 10.5 bucketed)
+    #   test/demo mode:  runs/<mode>/<run_name>/                       (Chunk 11.2 throwaway, nuke-before-create)
     audio_dir_p = Path(cfg.audio_dir)
     session = cfg.session or (audio_dir_p.name or "audio")
-    run_dir = udp.from_project_relative(cfg.runs_dir) / BUCKET / session / run_name
+    if cfg.run_mode in ("test", "demo"):
+        run_root = udp.from_project_relative(cfg.runs_dir)
+        if run_root.exists():
+            shutil.rmtree(run_root)
+        run_dir = run_root / run_name
+    else:
+        run_dir = udp.from_project_relative(cfg.runs_dir) / BUCKET / session / run_name
     run_dir.mkdir(parents=True, exist_ok=True)
     out_jsonl = run_dir / "inference.jsonl"
     tg_dir = run_dir / "textgrids"
