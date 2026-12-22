@@ -1,0 +1,18 @@
+[
+  {
+    "label":         "smoke_gender_w2v2-base_lr3e5_e4",
+    "target":        "hr_bench_v1_gender",
+    "task_type":     "classification",
+    "model_name":    "facebook/wav2vec2-base",
+    "learning_rate": 3e-05,
+    "num_epochs":    4
+  },
+  {
+    "label":         "smoke_gender_w2v2-base_lr1e4_e4",
+    "target":        "hr_bench_v1_gender",
+    "task_type":     "classification",
+    "model_name":    "facebook/wav2vec2-base",
+    "learning_rate": 1e-04,
+    "num_epochs":    4
+  }
+]
