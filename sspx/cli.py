@@ -1,10 +1,15 @@
 """sspx CLI — top-level dispatch.
 
-version:  2026-12-22 19:05
+version:  2026-12-22 19:40
 author:   Ivan Porupski
-changed:  Chunk 10 — `infer` is now wired through sspx.commands.infer (real engine).
+changed:  Chunk 10 fold-in — force `--help` to pipeline order
+          (env, download, prep, train, run, list, infer) with meta verbs
+          (new, version, doctor) at the bottom. Typer renders plain
+          commands before sub-apps by default; we override the resulting
+          Click group's list_commands to pin the order we want.
 """
 import typer
+from typer.main import get_command
 
 from sspx import __version__
 from sspx.commands import doctor as doctor_cmd
@@ -16,11 +21,18 @@ from sspx.commands import prep as prep_cmd
 from sspx.commands import run as run_cmd
 from sspx.commands import train as train_cmd
 
-app = typer.Typer(
+_typer_app = typer.Typer(
     name="sspx",
     no_args_is_help=True,
     add_completion=False,
     help="slavic-speech-pipeline: train and run Slavic speech models.",
+)
+
+# The order `sspx --help` lists verbs in, regardless of registration order
+# or Typer's commands-before-subapps default.
+_HELP_ORDER = (
+    "env", "download", "prep", "train", "run", "list", "infer",   # pipeline
+    "new", "version", "doctor",                                     # meta
 )
 
 
@@ -29,38 +41,38 @@ def _not_yet(verb: str, chunk: str) -> None:
     raise typer.Exit(code=2)
 
 
-@app.command()
+# ── Pipeline verbs (lifecycle order) ──────────────────────────────────────
+_typer_app.command(name="env")(env_cmd.env)
+_typer_app.add_typer(download_cmd.download_app, name="download")
+_typer_app.add_typer(prep_cmd.prep_app, name="prep")
+_typer_app.add_typer(train_cmd.train_app, name="train")
+_typer_app.add_typer(run_cmd.run_app, name="run")
+_typer_app.add_typer(list_cmd.list_cmd, name="list")
+_typer_app.command(name="infer")(infer_cmd.infer)
+
+
+# ── Meta verbs (end of help) ──────────────────────────────────────────────
+@_typer_app.command()
+def new(what: str) -> None:
+    """Scaffold a new something (likely tasklist / config / dataset). Scope TBD. (deferred)"""
+    _not_yet("new", "TBD")
+
+
+@_typer_app.command()
 def version() -> None:
     """Print the installed sspx version."""
     typer.echo(__version__)
 
 
-app.command(name="doctor")(doctor_cmd.doctor)
-app.command(name="env")(env_cmd.env)
+_typer_app.command(name="doctor")(doctor_cmd.doctor)
 
 
-app.add_typer(download_cmd.download_app, name="download")
-
-
-app.add_typer(prep_cmd.prep_app, name="prep")
-
-
-app.add_typer(train_cmd.train_app, name="train")
-
-
-app.add_typer(run_cmd.run_app, name="run")
-
-
-app.add_typer(list_cmd.list_cmd, name="list")
-
-
-app.command(name="infer")(infer_cmd.infer)
-
-
-@app.command()
-def new(what: str) -> None:
-    """Scaffold a new something (likely tasklist / config / dataset). Scope TBD. (deferred)"""
-    _not_yet("new", "TBD")
+def app() -> None:
+    """Entry point registered in pyproject.toml. Builds the Click group,
+    pins the --help order, then dispatches."""
+    cmd = get_command(_typer_app)
+    cmd.list_commands = lambda ctx: list(_HELP_ORDER)
+    cmd()
 
 
 if __name__ == "__main__":

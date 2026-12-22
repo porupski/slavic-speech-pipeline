@@ -25,9 +25,9 @@ Do NOT load: `./task_list_REF-*.json` (historical). `./__pycache__/`. `../models
 
 ## Outputs
 
-- `../runs/<YYYY-MM-DD>_<HHMMSS>_<dataset>_<model_tag>_<label_key>_<task_type>/` holding `run.log`, `config_snapshot.json`, `epoch_summary.json`, per-epoch `predictions_{dev,test}.jsonl`, frame-strip plots, confusion matrices.
-- `../models/<same-run-name>/best_model/`.
-- `../runs/task_list_summary.csv` (sweep only).
+- `../runs/train_frame/<session>/<YYYY-MM-DD>_<HHMMSS>_<dataset>_<model_tag>_<label_key>_<task_type>/` holding `run.log`, `config_snapshot.json`, `epoch_summary.json`, per-epoch `predictions_{dev,test}.jsonl`, frame-strip plots, confusion matrices. `<session>` defaults to the dataset name; override with `--session NAME`. Grouping defined in BLUEPRINT.md and `ref_files/2026-12-22_session_publish_workflow.md`.
+- `../models/train_frame/<session>/<same-run-name>/best_model/`.
+- Sweep: `../runs/train_frame/<YYYY-MM-DD>_<HHMMSS>_task_list/<row_label>/` + `task_list_summary.csv` at the sweep root.
 
 ## Check
 

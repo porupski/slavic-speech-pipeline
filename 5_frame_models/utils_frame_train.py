@@ -327,6 +327,12 @@ class Config:
     # -- Output --------------------------------------------------------------
     runs_dir: str   = "runs"
     models_dir: str = "models"
+    # Session is the grouping of related runs that converge on ONE model.
+    # None → auto from train_records[0]["dataset"]. Overridden by --session
+    # or SSPX_SESSION env var. Final run path:
+    #   runs/train_frame/<session>/{ts}_{data}_{model}_{target}/
+    # See `project-sessions-publish-workflow` memory + ref_files/2026-12-22_session_publish_workflow.md.
+    session: str | None = None
 
     # -- Best-epoch selection ------------------------------------------------
     # One of: "frame_f1_positive" | "frame_macro_f1_nobkg" | "frame_acc_pos" |
@@ -1704,16 +1710,20 @@ def _tee_stdout(run_dir: Path) -> None:
     return
 
 
+BUCKET = "train_frame"   # Chunk 10.5: fixed bucket under runs/ and models/
+
+
 def make_run_dirs(cfg: Config, train_records: list[dict]) -> tuple[Path, Path, str]:
-    # Naming contract: {YYYY-MM-DD}_{HHMMSS}_{data}_{model_tag}_{task}_{params}
-    # Timestamp first → folders sort chronologically by default.
+    # Naming contract: runs/train_frame/<session>/{YYYY-MM-DD}_{HHMMSS}_{data}_{model_tag}_{task}/
+    # Timestamp first inside the session → chronological sort inside a session.
     # Colon-free time keeps the name portable (Windows, URL, CLI).
     dataset_name = train_records[0]["dataset"]
     ts = datetime.now().strftime("%Y-%m-%d_%H%M%S")
     m_tag = model_tag(cfg.model_name)
     run_name = f"{ts}_{dataset_name}_{m_tag}_{cfg.label_key}"
-    run_dir   = udp.from_project_relative(cfg.runs_dir)   / run_name
-    model_dir = udp.from_project_relative(cfg.models_dir) / run_name
+    session = cfg.session or dataset_name
+    run_dir   = udp.from_project_relative(cfg.runs_dir)   / BUCKET / session / run_name
+    model_dir = udp.from_project_relative(cfg.models_dir) / BUCKET / session / run_name
     run_dir.mkdir(parents=True, exist_ok=True)
     model_dir.mkdir(parents=True, exist_ok=True)
     _tee_stdout(run_dir)   # currently a no-op; see docstring for shell-level tee

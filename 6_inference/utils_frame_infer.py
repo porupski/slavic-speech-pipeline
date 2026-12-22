@@ -62,6 +62,7 @@ N_PLOT_EXAMPLES = 3
 # quadrant will be served by a future utils_frame_regression_infer.py once the
 # 64 scaffold is wired.
 QUADRANT = "frame_classification"
+BUCKET = "inference_frame"   # Chunk 10.5: fixed bucket under runs/ for this quadrant
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -88,6 +89,12 @@ class Config:
     # -- Input / output ------------------------------------------------------
     audio_dir: str = "data/inference_input"
     runs_dir:  str = "runs"
+    # Session is the grouping of related inference runs. None → auto from
+    # Path(audio_dir).name (leaf folder of the audio input). Overridden by
+    # --session or SSPX_SESSION env var. Final run path:
+    #   runs/inference_frame/<session>/{ts}_{data}_{model}_{task}_classification/
+    # See `project-sessions-publish-workflow` memory.
+    session: str | None = None
 
     # -- Inference knobs -----------------------------------------------------
     batch_size:      int   = 8
@@ -620,8 +627,11 @@ def run_inference(cfg: Config, run_name: str | None = None) -> dict:
     device = resolve_device(cfg)
     print_config_summary(cfg, device)
 
-    # Prepare output dirs.
-    run_dir = udp.from_project_relative(cfg.runs_dir) / run_name
+    # Prepare output dirs — Chunk 10.5 bucket + session layout.
+    #   runs/inference_frame/<session>/<run_name>/
+    audio_dir_p = Path(cfg.audio_dir)
+    session = cfg.session or (audio_dir_p.name or "audio")
+    run_dir = udp.from_project_relative(cfg.runs_dir) / BUCKET / session / run_name
     run_dir.mkdir(parents=True, exist_ok=True)
     out_jsonl = run_dir / "inference.jsonl"
     tg_dir = run_dir / "textgrids"

@@ -340,7 +340,8 @@ def main() -> None:
     # Timestamp first → folders sort chronologically. Colons dropped for portability.
     ts = datetime.now().strftime("%Y-%m-%d_%H%M%S")
     list_name = args.list_dir or f"{ts}_task_list"
-    list_root = uft.PROJECT_ROOT / "runs" / list_name
+    # Chunk 10.5: tasklist root lives under the chapter's bucket.
+    list_root = uft.PROJECT_ROOT / "runs" / "train_frame" / list_name
     list_root.mkdir(parents=True, exist_ok=True)
     print(f"task-list root : {list_root.relative_to(uft.PROJECT_ROOT)}")
 

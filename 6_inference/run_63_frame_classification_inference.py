@@ -46,6 +46,9 @@ def parse_args() -> argparse.Namespace:
                    help="override cfg.model_name (HF repo id or local checkpoint dir)")
     p.add_argument("--use_gpu", action="store_true",
                    help="arm the reserved GPU (no prompt); default is CPU")
+    p.add_argument("--session", default=None,
+                   help="Chunk 10.5: session folder under runs/inference_frame/. "
+                        "None → auto from Path(audio_dir).name. Groups related runs.")
     return p.parse_args()
 
 
@@ -81,6 +84,8 @@ def main() -> None:
         cfg.audio_dir = args.audio_dir
     if args.model_name is not None:
         cfg.model_name = args.model_name
+    if args.session is not None:
+        cfg.session = args.session   # Chunk 10.5: CLI --session wins over auto-from-audio_dir
 
     device = resolve_device(cfg)
     if cfg.run_mode == "full" and device == "cpu":

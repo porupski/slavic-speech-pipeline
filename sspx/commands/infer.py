@@ -34,6 +34,7 @@ def infer(
     audio: str = typer.Option(None, "--audio", "-a", help="Override 6_config.json audio_dir. Points at a FOLDER (engine walks it)."),
     model_name: str = typer.Option(None, "--model-name", help="Override the task's model_name (HF repo id, local checkpoint dir, or 'auto')."),
     run_name: str = typer.Option(None, "--run-name", "-r", help="Pin the run folder name. Omit → auto-generate under the run folder naming contract."),
+    session: str = typer.Option(None, "--session", help="Session folder under runs/inference_frame/. None = auto from Path(audio_dir).name. Groups related runs."),
 ) -> None:
     """Run one inference job on a folder of audio."""
     if task is None:
@@ -48,6 +49,7 @@ def infer(
             audio=audio,
             model_name=model_name,
             run_name=run_name,
+            session=session,
         )
     except (ValueError, FileNotFoundError, NotImplementedError) as exc:
         typer.echo(f"sspx infer: {exc}", err=True)

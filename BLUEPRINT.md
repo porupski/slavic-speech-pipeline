@@ -30,7 +30,7 @@ Train and ship speech models for Slavic languages. The pipeline downloads public
 2. `CUDA_VISIBLE_DEVICES=""` before any `import torch`. GPU opts in through `--gpu N`.
 3. Config layering, later wins: dataclass default → `shared` → `task_type` → `modes[run_mode]` → tasklist row → CLI flag.
 4. Per-mode block carries resource-sensitive knobs. Shared block carries defaults only.
-5. Run folder naming: `{YYYY-MM-DD}_{HHMMSS}_{data}_{task}_{params}`. Two runs never share a folder.
+5. Run folder naming: `runs/{bucket}/{session}/{YYYY-MM-DD}_{HHMMSS}_{data}_{task}_{params}/`. `{bucket}` ∈ {`train_instance`, `train_frame`, `inference_instance`, `inference_frame`}. `{session}` is a human-named grouping (auto-defaults to corpus name or `audio_dir` leaf; `--session NAME` overrides). The date prefix on the individual run folder is mandatory and non-negotiable — chronological sort inside a session must always work. Two runs never share a folder. Mirror in `models/` for the trained checkpoint.
 6. Scaffold files carry a `-WIP` suffix until the engine is wired and the code is proven. Rename to drop the suffix when the file ships.
 7. `.py` is the edit target for every jupytext pair. Run `jupytext --sync` after every `.py` edit.
 8. CER before WER on Slavic languages. Quote CER in the same sentence as any WER figure.
@@ -49,7 +49,9 @@ Train and ship speech models for Slavic languages. The pipeline downloads public
 
 **Tasklist row.** Required: `label`, `target`, `task_type`. Unknown keys are hard errors (typo guard). Full field list in `_templates/tasklist.md` (filled in Chunk 9).
 
-**Run folder.** Contains `run.log`, `events.jsonl`, `config_snapshot.json`, `env_snapshot.txt` (Chunk 12), `sspx_version.txt` (Chunk 12), `.done_<phase>` sentinel, per-epoch predictions JSONL, metrics, plots, and the best model under `models/<run-name>/best_model/`.
+**Run folder.** Contains `run.log`, `events.jsonl`, `config_snapshot.json`, `env_snapshot.txt` (Chunk 12), `sspx_version.txt` (Chunk 12), `.done_<phase>` sentinel, per-epoch predictions JSONL, metrics, plots, and the best model at `models/{bucket}/{session}/{run_name}/best_model/`.
+
+**Session.** The unit of work that converges on ONE good model. All runs and tasklists inside a session feed one eventual nomination. After nomination, the winner is promoted + published + the rest of the session's `runs/` and `models/` artifacts are nuked to reclaim disk. The layout landed in Chunk 10.5; the publish workflow (nominate → HF card + hero image + session report → nuke ceremony) is deferred. Full vision: `ref_files/2026-12-22_session_publish_workflow.md`.
 
 ## Pipeline
 
@@ -57,9 +59,9 @@ Train and ship speech models for Slavic languages. The pipeline downloads public
 2. `1_data_prep` downloads corpora to `data/raw/`, unpacks to `data/unpacked/`, writes 16 kHz WAV to `data/processed_audio/`, writes canonical JSONL to `data/processed_jsonl/`.
 3. `2_data_analysis` describes the canonical JSONL. Reports go to `data/reports/`.
 4. `3_annotator` mints Praat TextGrids to `data/annot_staging/`. After human annotation, reads them back to JSONL.
-5. `4_instance_models` trains utterance-level classifiers and regressors. Writes to `runs/` and `models/`.
-6. `5_frame_models` trains 50 Hz frame-level classifiers and regressors. Writes to `runs/` and `models/`.
-7. `6_inference` runs a trained model on new audio. Writes predictions to `data/runs/<timestamp>/`.
+5. `4_instance_models` trains utterance-level classifiers and regressors. Writes to `runs/train_instance/<session>/` and `models/train_instance/<session>/`.
+6. `5_frame_models` trains 50 Hz frame-level classifiers and regressors. Writes to `runs/train_frame/<session>/` and `models/train_frame/<session>/`.
+7. `6_inference` runs a trained model on new audio. Writes predictions to `runs/inference_frame/<session>/<timestamp>/` (frame_classification live; three other quadrants WIP → `runs/inference_{frame,instance}_{classification,regression}/<session>/`).
 
 ## Package layout (target, after Chunk 4b)
 

@@ -25,9 +25,9 @@ Do NOT load: `./task_list_REF-*.json` (historical snapshots, read only on demand
 
 ## Outputs
 
-- `../runs/<YYYY-MM-DD>_<HHMMSS>_<dataset>_<model_tag>_<label_key>_<task_type>/` holding `run.log`, `config_snapshot.json`, `epoch_summary.json`, per-epoch `predictions_{dev,test}.jsonl`, confusion matrix plots.
-- `../models/<same-run-name>/best_model/` (Hugging Face `save_pretrained` layout).
-- `../runs/task_list_summary.csv` (sweep only, one row per task).
+- `../runs/train_instance/<session>/<YYYY-MM-DD>_<HHMMSS>_<dataset>_<model_tag>_<label_key>_<task_type>/` holding `run.log`, `config_snapshot.json`, `epoch_summary.json`, per-epoch `predictions_{dev,test}.jsonl`, confusion matrix plots. `<session>` defaults to the dataset name; override with `--session NAME`. Grouping defined in BLUEPRINT.md and `ref_files/2026-12-22_session_publish_workflow.md`.
+- `../models/train_instance/<session>/<same-run-name>/best_model/` (Hugging Face `save_pretrained` layout).
+- Sweep: `../runs/train_instance/<YYYY-MM-DD>_<HHMMSS>_task_list/<row_label>/` + `task_list_summary.csv` at the sweep root.
 
 ## Check
 

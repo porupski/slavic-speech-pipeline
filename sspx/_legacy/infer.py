@@ -98,6 +98,7 @@ def run_infer(
     audio: str | None = None,
     model_name: str | None = None,
     run_name: str | None = None,
+    session: str | None = None,
 ) -> int:
     """Dispatch one inference job. Returns the subprocess exit code."""
     tasks = _load_tasks()
@@ -124,6 +125,8 @@ def run_infer(
         argv.extend(["--model_name", model_name])
     if run_name is not None:
         argv.extend(["--run_name", run_name])
+    if session is not None:
+        argv.extend(["--session", session])
     if gpu is not None:
         argv.append("--use_gpu")
 

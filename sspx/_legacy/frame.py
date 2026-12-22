@@ -27,6 +27,7 @@ def run_frame(target: str | None, *, mode: str | None = None,
               task_type: str = "classification",
               gpu: int | None = None,
               model_name: str | None = None,
+              session: str | None = None,
               overrides: dict | None = None,
               run_dir_override: Path | None = None) -> int:
     """Run one frame training job. Returns the subprocess exit code."""
@@ -50,6 +51,8 @@ def run_frame(target: str | None, *, mode: str | None = None,
         argv.append("--use_gpu")
     if model_name is not None:
         argv.extend(["--model_name", model_name])  # run_51 accepts --model_name
+    if session is not None:
+        argv.extend(["--session", session])
 
     env = os.environ.copy()
     env.setdefault("CUDA_VISIBLE_DEVICES", "")

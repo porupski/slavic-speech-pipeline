@@ -41,6 +41,9 @@ def parse_args() -> argparse.Namespace:
                    help="override the model_name (e.g. facebook/w2v-bert-2.0)")
     p.add_argument("--use_gpu", action="store_true",
                    help="arm the reserved GPU (no prompt); default is CPU")
+    p.add_argument("--session", default=None,
+                   help="Chunk 10.5: session folder under runs/train_frame/. "
+                        "None → auto from dataset name. Groups related runs.")
     return p.parse_args()
 
 
@@ -98,6 +101,8 @@ def main() -> None:
             if cfg.task_type != TASK_TYPE:
                 raise SystemExit(f"SSPX_TASK_JSON target {cfg.target!r} is a {cfg.task_type} preset; "
                                  f"this runner is {TASK_TYPE}-only.")
+    if args.session is not None:
+        cfg.session = args.session   # Chunk 10.5: CLI --session wins over config/auto
     validate_config(cfg)
     device = resolve_device(cfg, use_cuda=args.use_gpu)
     if cfg.run_mode == "full" and device == "cpu":

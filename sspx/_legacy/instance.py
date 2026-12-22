@@ -29,6 +29,7 @@ def run_instance(target: str | None, *, mode: str | None = None,
                  task_type: str = "classification",
                  gpu: int | None = None,
                  model_name: str | None = None,
+                 session: str | None = None,
                  overrides: dict | None = None,
                  run_dir_override: Path | None = None) -> int:
     """Run one instance training job. Returns the subprocess exit code."""
@@ -45,6 +46,8 @@ def run_instance(target: str | None, *, mode: str | None = None,
         argv.extend(["--target", target])
     if gpu is not None:
         argv.append("--use_gpu")
+    if session is not None:
+        argv.extend(["--session", session])
     if model_name is not None:
         # chapter-4 runners don't accept --model_name today; carry it in env so
         # a later engine edit can honor it without widening the argv contract.

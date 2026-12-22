@@ -193,7 +193,12 @@ def run_tasklist(
     os.environ.setdefault("MPLBACKEND", "Agg")
     ts = datetime.now().strftime("%Y-%m-%d_%H%M%S")
     list_name = list_dir or f"{ts}_task_list"
-    list_root = REPO_ROOT / "runs" / (mode or "demo") / list_name
+    # Chunk 10.5: tasklist root lives under the chapter's bucket.
+    # `runs/train_{instance,frame}/<list_root>/<row_label>/`. Mode is still
+    # honored at the task level (via per-row overrides), just no longer a
+    # path component on the root.
+    bucket = f"train_{engine}"
+    list_root = REPO_ROOT / "runs" / bucket / list_name
     list_root.mkdir(parents=True, exist_ok=True)
     print(f"task-list root : {list_root.relative_to(REPO_ROOT)}")
 

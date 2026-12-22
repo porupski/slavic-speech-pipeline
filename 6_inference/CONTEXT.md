@@ -25,7 +25,7 @@ Do NOT load: training-only files from the run folder (optimizer state, per-epoch
 
 ## Outputs
 
-- `../data/runs/<YYYY-MM-DD>_<HHMMSS>_<model_tag>_<task_name>/` holding `run.log`, `predictions.jsonl`, optional frame-strip plots.
+- `../runs/inference_frame/<session>/<YYYY-MM-DD>_<HHMMSS>_<data>_<model_tag>_<task_name>_classification/` holding `inference.jsonl`, optional `textgrids/`, `examples.png`, `run_summary.txt`. `<session>` defaults to `Path(audio_dir).name` (so `data/inference_input/parliamentary/` → session=`parliamentary`); override with `--session NAME`. Grouping defined in BLUEPRINT.md and `ref_files/2026-12-22_session_publish_workflow.md`.
 
 ## Check
 
@@ -35,4 +35,4 @@ Do NOT load: training-only files from the run folder (optimizer state, per-epoch
 
 ## Delegation prompt
 
-Run inference for one task in `6_inference/` for slavic-speech-pipeline. Read `6_inference/6_README.md`, `6_inference/6_config.json`, and `6_inference/6_tasks.json`. Use `python run_63_frame_classification_inference.py` for the live frame task. For instance tasks, follow the `-WIP` runners only if the user asks (they are scaffolds). Write the output under `../data/runs/<YYYY-MM-DD>_<HHMMSS>_<model_tag>_<task_name>/`. Do not commit anything under `../data/`.
+Run inference for one task in `6_inference/` for slavic-speech-pipeline. Read `6_inference/6_README.md`, `6_inference/6_config.json`, and `6_inference/6_tasks.json`. Use `sspx infer --task <task> [--mode M] [--gpu N] [--audio PATH] [--session NAME]` (Chunk 10, live). For instance tasks, the dispatcher hard-errors with a port-plan pointer (quadrants 61, 62 are scaffolds). Output lands at `../runs/inference_frame/<session>/<YYYY-MM-DD>_<HHMMSS>_<data>_<model_tag>_<task_name>_classification/`. Do not commit anything under `../runs/`.

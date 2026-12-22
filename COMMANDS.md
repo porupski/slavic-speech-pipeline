@@ -6,6 +6,45 @@ Newest block on top. Older blocks are never edited. A correction is a new block 
 
 ---
 
+## 2026-12-22 · Streamline `runs/` by chapter×shape + session (`--session NAME`)
+
+status: LOCAL DONE. REMOTE PENDING end-to-end smoke on the new layout.
+cmd:
+```
+mamba activate ssp
+
+# `sspx --help` now lists verbs in pipeline order:
+#   env, download, prep, train, run, list, infer, new, version, doctor
+sspx --help
+
+# Training. --session groups related runs under one bucket.
+# Default session = dataset name (train_records[0]["dataset"]).
+sspx train instance -t hr_bench_v1_gender -m test --gpu 1
+#   -> runs/train_instance/ParlaSpeech-HR-benchmark-v1/<ts>_<...>_classification/
+sspx train instance -t hr_bench_v1_gender -m test --gpu 1 --session tuesday_sweep
+#   -> runs/train_instance/tuesday_sweep/<ts>_<...>_classification/
+sspx train frame -t parlaspeech_hr_fp_frames -m test --gpu 1 --session fp_arch_v3
+#   -> runs/train_frame/fp_arch_v3/<ts>_<...>/
+
+# Inference. --session defaults to Path(audio_dir).name.
+# Convention: data/inference_input/<session>/*.wav for auto-detection.
+sspx infer --task fp --mode demo --gpu 1 --audio data/inference_input/parliamentary
+#   -> runs/inference_frame/parliamentary/<ts>_parliamentary_<...>_fp_frame_classification/
+sspx infer --task fp --mode demo --gpu 1   # audio_dir defaults to data/inference_input
+#   -> runs/inference_frame/inference_input/<ts>_<...>  (legacy flat; use --session or a subfolder to group)
+
+# Tasklists (sspx run tasklist and 43/53 legacy) now land under the engine bucket:
+cd 4_instance_models && sspx run tasklist task_list_SMOKE.json --mode test --gpu 1
+#   -> runs/train_instance/<ts>_task_list/<row_label>/
+cd 5_frame_models && sspx run tasklist --mode test --gpu 1 --list-dir fp_type_sweep
+#   -> runs/train_frame/fp_type_sweep/<row_label>/
+```
+result (local, Lenovo): grammar wired; --session flag reaches every dispatcher; AST clean on 16 edited files; path simulation produces the expected four-layer shapes (`runs/{bucket}/{session}/{ts}_{...}/`); links.py 99 OK. The old `runs/{test|demo|full}/` layout is gone for NEW runs; existing folders are historical.
+result (remote, kt-gpu2): PENDING. First verify target (small): `sspx train instance -t hr_bench_v1_gender -m test --gpu 1 --session smoke_run`; confirm the output lands at `runs/train_instance/smoke_run/<ts>_<...>/`. Second verify (inference): `sspx infer --task fp --mode demo --gpu 1 --audio data/inference_input/parliamentary` → `runs/inference_frame/parliamentary/<ts>_<...>/`.
+notes: Layout contract (BLUEPRINT.md rule 5, [[feedback-run-folder-naming]] memory): `runs/{bucket}/{session}/{YYYY-MM-DD}_{HHMMSS}_{data}_{task}_{params}/` with `{bucket}` ∈ {`train_instance`, `train_frame`, `inference_instance`, `inference_frame`}. Date prefix on the individual run folder is MANDATORY and non-negotiable — `--session NAME` names the parent folder, never replaces the date on the run itself. Session default = corpus name for training, `Path(audio_dir).name` for inference. `models/` mirrors the same bucket+session shape so the trained-checkpoint tree stays paired with the runs tree. Session is a first-class concept because a session's purpose is to converge on ONE good model (see `project-sessions-publish-workflow` memory + `ref_files/2026-12-22_session_publish_workflow.md`); the future `sspx publish` verb will nominate the winner, auto-generate an HF card + hero image + session report, then nuke the rest of the session's runs/ + models/ to reclaim disk. That ceremony is DEFERRED; Chunk 10.5 only lands the layout.
+
+---
+
 ## 2026-12-22 · Run inference on new audio with `sspx infer`
 
 status: LOCAL DONE (dispatcher + grammar). REMOTE PENDING end-to-end run.
