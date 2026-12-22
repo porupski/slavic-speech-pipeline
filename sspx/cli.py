@@ -8,6 +8,7 @@ import typer
 
 from sspx import __version__
 from sspx.commands import doctor as doctor_cmd
+from sspx.commands import download as download_cmd
 from sspx.commands import env as env_cmd
 from sspx.commands import list as list_cmd
 
@@ -34,20 +35,7 @@ app.command(name="doctor")(doctor_cmd.doctor)
 app.command(name="env")(env_cmd.env)
 
 
-download_app = typer.Typer(no_args_is_help=True, help="Download a corpus or a model. (Chunk 6)")
-app.add_typer(download_app, name="download")
-
-
-@download_app.command("hf")
-def download_hf(repo: str) -> None:
-    """Fetch a Hugging Face model or dataset into the local cache. (Chunk 6)"""
-    _not_yet("download hf", "6")
-
-
-@download_app.command("clarin")
-def download_clarin(key: str) -> None:
-    """Fetch a CLARIN corpus into data/raw/. (Chunk 6)"""
-    _not_yet("download clarin", "6")
+app.add_typer(download_cmd.download_app, name="download")
 
 
 prep_app = typer.Typer(no_args_is_help=True, help="Prep a corpus to canonical JSONL. (Chunk 7)")

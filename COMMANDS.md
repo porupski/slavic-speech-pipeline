@@ -6,6 +6,29 @@ Newest block on top. Older blocks are never edited. A correction is a new block 
 
 ---
 
+## 2026-12-22 · Download a CLARIN corpus or HF repo with `sspx download`
+
+status: DONE
+cmd:
+```
+mamba activate ssp
+
+# CLARIN: single dataset
+sspx download clarin ROG-Dialog-v2 --dry-run      # plan only
+sspx download clarin ROG-Dialog-v2                # real
+
+# CLARIN: shorthand expands to 5 datasets
+sspx download clarin ParlaSpeech-v4 --dry-run
+
+# HF: any repo id (populates stock_models/hub as HF cache)
+sspx download hf hf-internal-testing/tiny-random-wav2vec2 --dry-run
+sspx download hf hf-internal-testing/tiny-random-wav2vec2
+```
+result: `sspx download clarin ROG-Dialog-v2 --dry-run` -> `1 file(s) planned`, exit 0. `sspx download clarin ParlaSpeech-v4 --dry-run` -> 5 files planned across the five v4 transcripts (shorthand expansion). `sspx download hf hf-internal-testing/tiny-random-wav2vec2` -> `snapshot at stock_models/hub/.../snapshots/9123c4c8...`, exit 0 (idempotent against the HF cache). Unknown CLARIN key prints the valid-keys list and exits 1.
+notes: Dispatches through `sspx/_legacy/download.py` which sys-path-shims `1_data_prep/utils_download.py`. HF cache lives at `stock_models/hub/` because `sspx` sets `HF_HOME=<repo>/stock_models` if the env var is not already set. Each attempt (including dry-run) appends one JSONL line to `sspx_download.log` next to the artifact: `data/raw/<dataset>/sspx_download.log` for CLARIN, `stock_models/hub/models--<org>--<name>/sspx_download.log` for HF. Download-only; unpack is a separate step (future `sspx prep` or `sspx unpack`).
+
+---
+
 ## 2026-12-22 · Discover targets, tasklists, runs with `sspx list`
 
 status: DONE
