@@ -141,6 +141,13 @@ class Config:
 
 
 cfg = Config()
+
+# Chunk 7: SSPX_MODE override. Set by `sspx prep dataset --mode`; no-op outside sspx.
+import os as _sspx_os
+if _sspx_os.environ.get("SSPX_MODE") == "test":
+    cfg.test_mode = True
+del _sspx_os
+
 print(cfg)
 
 # %% [markdown]

@@ -116,6 +116,12 @@ class Config:
 
 cfg = Config()
 
+# Chunk 7: SSPX_MODE override. Set by `sspx prep dataset --mode`; no-op outside sspx.
+import os as _sspx_os
+if _sspx_os.environ.get("SSPX_MODE") == "test":
+    cfg.test_mode = True
+del _sspx_os
+
 # Resolve `{source_name}` / `{source_name_jsonl}` placeholders in path fields.
 # source_name_jsonl: "ROG-Dialog-v2" → "rog_dialog_v2", "ROG-Dialog" → "rog_dialog".
 _source_jsonl = cfg.source_name.lower().replace("-", "_")

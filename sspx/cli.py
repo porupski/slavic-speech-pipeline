@@ -11,6 +11,7 @@ from sspx.commands import doctor as doctor_cmd
 from sspx.commands import download as download_cmd
 from sspx.commands import env as env_cmd
 from sspx.commands import list as list_cmd
+from sspx.commands import prep as prep_cmd
 
 app = typer.Typer(
     name="sspx",
@@ -38,14 +39,7 @@ app.command(name="env")(env_cmd.env)
 app.add_typer(download_cmd.download_app, name="download")
 
 
-prep_app = typer.Typer(no_args_is_help=True, help="Prep a corpus to canonical JSONL. (Chunk 7)")
-app.add_typer(prep_app, name="prep")
-
-
-@prep_app.command("dataset")
-def prep_dataset(key: str) -> None:
-    """Prep one dataset by key. (Chunk 7)"""
-    _not_yet("prep dataset", "7")
+app.add_typer(prep_cmd.prep_app, name="prep")
 
 
 train_app = typer.Typer(no_args_is_help=True, help="Train an instance or frame model. (Chunk 8)")

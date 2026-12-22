@@ -146,6 +146,13 @@ class Config:
     test_n_records: int  = 500
 
 cfg = Config()
+
+# Chunk 7: SSPX_MODE override. Set by `sspx prep dataset --mode`; no-op outside sspx.
+import os as _sspx_os
+if _sspx_os.environ.get("SSPX_MODE") == "test":
+    cfg.test_mode = True
+del _sspx_os
+
 assert cfg.version in ("v3", "v4"), f"cfg.version must be v3 or v4, got {cfg.version!r}"
 
 # Per-version naming. v3 unpacks at data/unpacked/ParlaSpeech-{L}/ and the JSONL

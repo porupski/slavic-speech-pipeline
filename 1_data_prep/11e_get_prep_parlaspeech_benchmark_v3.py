@@ -124,7 +124,17 @@ class Config:
     limit: int = 0
     force_audio: bool = False
 
+    # Chunk 7 stub for interface parity with 11a/11b/11c; wiring deferred.
+    # Future benchmark v4 should honor this (slice to a small N).
+    test_mode: bool = False
+
 cfg = Config()
+
+# Chunk 7: SSPX_MODE override. Set by `sspx prep dataset --mode`; no-op outside sspx.
+import os as _sspx_os
+if _sspx_os.environ.get("SSPX_MODE") == "test":
+    cfg.test_mode = True
+del _sspx_os
 
 # %% [markdown]
 # ---
