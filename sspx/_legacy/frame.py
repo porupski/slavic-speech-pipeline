@@ -1,13 +1,15 @@
 """sspx._legacy.frame — dispatch to chapter-5 frame runners.
 
-version:  2026-12-22 14:45
+version:  2026-12-22 18:30
 author:   Ivan Porupski
-changed:  Chunk 8 — wires the shim. Subprocess-invokes `run_51_classification.py`.
-          Frame regression (52_train_frame_regression-WIP.py) hard-errors
-          until that notebook gets a runner twin.
+changed:  Chunk 9 — add `overrides` and `run_dir_override` params (same
+          contract as the chapter-4 twin). SSPX_TASK_JSON carries per-row
+          Config overrides; SSPX_RUN_DIR_OVERRIDE pins the run folder when a
+          tasklist sweep is driving.
 """
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -24,7 +26,9 @@ RUNNERS: dict[str, Path] = {
 def run_frame(target: str | None, *, mode: str | None = None,
               task_type: str = "classification",
               gpu: int | None = None,
-              model_name: str | None = None) -> int:
+              model_name: str | None = None,
+              overrides: dict | None = None,
+              run_dir_override: Path | None = None) -> int:
     """Run one frame training job. Returns the subprocess exit code."""
     if task_type == "regression":
         raise NotImplementedError(
@@ -51,6 +55,10 @@ def run_frame(target: str | None, *, mode: str | None = None,
     env.setdefault("CUDA_VISIBLE_DEVICES", "")
     if gpu is not None:
         env["SSPX_GPU_OVERRIDE"] = str(gpu)
+    if overrides is not None:
+        env["SSPX_TASK_JSON"] = json.dumps(overrides)
+    if run_dir_override is not None:
+        env["SSPX_RUN_DIR_OVERRIDE"] = str(run_dir_override)
 
     result = subprocess.run(argv, cwd=REPO_ROOT, env=env)
     return result.returncode

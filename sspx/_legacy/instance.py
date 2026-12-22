@@ -1,14 +1,16 @@
 """sspx._legacy.instance — dispatch to chapter-4 instance runners.
 
-version:  2026-12-22 14:45
+version:  2026-12-22 18:30
 author:   Ivan Porupski
-changed:  Chunk 8 — wires the shim. Subprocess-invokes `run_41_classification.py`
-          or `run_42_regression.py` based on task_type. `--gpu N` arms physical
-          GPU N via SSPX_GPU_OVERRIDE env var (the three chapter-4/5 runners
-          read it); omit = CPU.
+changed:  Chunk 9 — add `overrides` and `run_dir_override` params. Overrides
+          serialize to SSPX_TASK_JSON (per-row Config field overrides, same
+          typo-guard contract as 43_run_task_list.py). run_dir_override
+          serializes to SSPX_RUN_DIR_OVERRIDE so a tasklist sweep can pin
+          every row's output under one list_root.
 """
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -26,7 +28,9 @@ RUNNERS: dict[str, Path] = {
 def run_instance(target: str | None, *, mode: str | None = None,
                  task_type: str = "classification",
                  gpu: int | None = None,
-                 model_name: str | None = None) -> int:
+                 model_name: str | None = None,
+                 overrides: dict | None = None,
+                 run_dir_override: Path | None = None) -> int:
     """Run one instance training job. Returns the subprocess exit code."""
     if task_type not in RUNNERS:
         raise ValueError(f"task_type must be one of {sorted(RUNNERS)}, got {task_type!r}")
@@ -52,6 +56,10 @@ def run_instance(target: str | None, *, mode: str | None = None,
         env["SSPX_GPU_OVERRIDE"] = str(gpu)
     if model_name is not None:
         env["SSPX_MODEL_NAME"] = model_name
+    if overrides is not None:
+        env["SSPX_TASK_JSON"] = json.dumps(overrides)
+    if run_dir_override is not None:
+        env["SSPX_RUN_DIR_OVERRIDE"] = str(run_dir_override)
 
     result = subprocess.run(argv, cwd=REPO_ROOT, env=env)
     return result.returncode

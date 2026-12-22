@@ -79,6 +79,23 @@ def main() -> None:
         if cfg.task_type != TASK_TYPE:
             raise SystemExit(f"--target {args.target!r} is a {cfg.task_type} preset; "
                              f"this runner is {TASK_TYPE}-only.")
+    # Chunk 9: SSPX_TASK_JSON (set by `sspx run tasklist`) carries per-row Config overrides.
+    _sspx_task_json = os.environ.get("SSPX_TASK_JSON")
+    if _sspx_task_json:
+        from dataclasses import fields as _dc_fields
+        _overrides = {k: v for k, v in json.loads(_sspx_task_json).items()
+                      if k not in {"label", "task_type"}}
+        _valid = {f.name for f in _dc_fields(cfg)}
+        _unknown = set(_overrides) - _valid
+        if _unknown:
+            raise SystemExit(f"SSPX_TASK_JSON: unknown Config fields {sorted(_unknown)}")
+        for _k, _v in _overrides.items():
+            setattr(cfg, _k, _v)
+        if "target" in _overrides:
+            resolve_target(cfg)
+            if cfg.task_type != TASK_TYPE:
+                raise SystemExit(f"SSPX_TASK_JSON target {cfg.target!r} is a {cfg.task_type} preset; "
+                                 f"this runner is {TASK_TYPE}-only.")
     validate_config(cfg)
     device = resolve_device(cfg, use_cuda=args.use_gpu)
     if cfg.run_mode == "full" and device == "cpu":
@@ -97,7 +114,17 @@ def main() -> None:
     normalizer = None   # regression-only; defined for twin-identical engine calls
 
     # ── Run ───────────────────────────────────────────────────────────────────
-    run_dir, model_dir, run_name = make_run_dirs(cfg, train_records, normalizer=normalizer)
+    # Chunk 9: SSPX_RUN_DIR_OVERRIDE (set by `sspx run tasklist`) pins the run folder
+    # to `<list_root>/<row.label>/` so all rows in a sweep share one list_root.
+    _sspx_run_override = os.environ.get("SSPX_RUN_DIR_OVERRIDE")
+    if _sspx_run_override:
+        run_dir = Path(_sspx_run_override)
+        model_dir = run_dir / "_model"
+        run_dir.mkdir(parents=True, exist_ok=True)
+        model_dir.mkdir(parents=True, exist_ok=True)
+        run_name = run_dir.name
+    else:
+        run_dir, model_dir, run_name = make_run_dirs(cfg, train_records, normalizer=normalizer)
     feature_extractor = load_feature_extractor(cfg)
 
     mark("model prep")
@@ -129,6 +156,13 @@ def main() -> None:
                       normalizer=normalizer)
     plot_test_confusion(run_dir, phase2_best, label2id, cfg.label_order, show=False)
     spot_check(run_dir, phase2_best, cfg.task_type)
+
+    # Chunk 9: emit a result file so `sspx run tasklist` can aggregate per-row metrics.
+    from dataclasses import asdict as _asdict
+    _sspx_result = {"phase1_best": phase1_best, "phase2_best": phase2_best,
+                    "cfg": _asdict(cfg)}
+    (run_dir / "_sspx_task_result.json").write_text(
+        json.dumps(_sspx_result, indent=2, default=str))
 
     mark("end script")
     print_stage_breakdown()

@@ -1,8 +1,8 @@
 """sspx CLI — top-level dispatch.
 
-version:  2026-12-22 13:35
+version:  2026-12-22 18:30
 author:   Ivan Porupski
-changed:  Chunk 4b — add script-header; register `download`, `list`, `new`, `env` stubs; keep `doctor` wired through sspx.commands.doctor.
+changed:  Chunk 9 — `run` sub-app now wires through sspx.commands.run (real engine).
 """
 import typer
 
@@ -12,6 +12,7 @@ from sspx.commands import download as download_cmd
 from sspx.commands import env as env_cmd
 from sspx.commands import list as list_cmd
 from sspx.commands import prep as prep_cmd
+from sspx.commands import run as run_cmd
 from sspx.commands import train as train_cmd
 
 app = typer.Typer(
@@ -46,14 +47,7 @@ app.add_typer(prep_cmd.prep_app, name="prep")
 app.add_typer(train_cmd.train_app, name="train")
 
 
-run_app = typer.Typer(no_args_is_help=True, help="Run a tasklist sweep. (Chunk 9)")
-app.add_typer(run_app, name="run")
-
-
-@run_app.command("tasklist")
-def run_tasklist() -> None:
-    """Run one tasklist sweep. (Chunk 9)"""
-    _not_yet("run tasklist", "9")
+app.add_typer(run_cmd.run_app, name="run")
 
 
 app.add_typer(list_cmd.list_cmd, name="list")
