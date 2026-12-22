@@ -1,0 +1,85 @@
+# BLUEPRINT · slavic-speech-pipeline
+
+Stable architecture reference. Edit only when the architecture changes. Bump `Last-updated` and log the change in `LOG.md`.
+
+Last-updated: 2026-12-22
+
+## Purpose
+
+Train and ship speech models for Slavic languages. The pipeline downloads public corpora from CLARIN and Hugging Face, prepares canonical JSONL plus 16 kHz WAV, trains Wav2Vec2 or w2v-BERT heads for instance-level or frame-level tasks, and runs inference. The deliverable is a trained model folder, a batch of predictions, or a published paper number.
+
+## Scope
+
+**In scope.**
+
+- Slavic speech corpora: ParlaSpeech (v3, v4, HR benchmark v1 and v3), ROG-Art, ROG-Dia, Nejc Slovenian stress.
+- Instance targets: gender, age, sentiment, filled pause, speaker identification.
+- Frame targets: filled pause (binary, type, phone), primary stress.
+- Models: `wav2vec2-base`, `wav2vec2-large`, `w2v-bert-2`, `xls-r-300m`, tiny random for test mode.
+- Compute: Lenovo P16s for test mode. GPU server index 2 for demo and full.
+
+**Out of scope.**
+
+- ASR training (reuse pretrained decoders only).
+- Non-Slavic benchmarks except as sanity checks.
+- Streaming inference server (one-shot batch only).
+
+## Hard rules
+
+1. Package name is `sspx`. Console command is `sspx`. The PyPI distribution name is `sspx` (free as of 2026-12-22).
+2. `CUDA_VISIBLE_DEVICES=""` before any `import torch`. GPU opts in through `--gpu N`.
+3. Config layering, later wins: dataclass default → `shared` → `task_type` → `modes[run_mode]` → tasklist row → CLI flag.
+4. Per-mode block carries resource-sensitive knobs. Shared block carries defaults only.
+5. Run folder naming: `{YYYY-MM-DD}_{HHMMSS}_{data}_{task}_{params}`. Two runs never share a folder.
+6. Scaffold files carry a `-WIP` suffix until the engine is wired and the code is proven. Rename to drop the suffix when the file ships.
+7. `.py` is the edit target for every jupytext pair. Run `jupytext --sync` after every `.py` edit.
+8. CER before WER on Slavic languages. Quote CER in the same sentence as any WER figure.
+9. FP model ranking metric is `f1_nobkg × f1_pos × acc_pos`. `macro_f1` is inflated by the background class.
+10. Never train `fp_phone` on the LDA bootstrap JSONL. The `phone` field is `none` in every row.
+
+## Schema
+
+**Canonical JSONL row (speech dataset).** Required: `audio_path` (relative to `SSP_DATA`), `dataset`, `split` (`train` or `dev` or `test`), `schema_version`. Target-dependent fields follow.
+
+**Instance config (`4_config.json`).** Four sections: `shared`, `classification`, `regression`, `modes`. The `modes` block holds `test`, `demo`, `full`. The `shared.reserved_gpu` field names the GPU index.
+
+**Frame config (`5_config.json`).** Same four-section shape as instance. Adds `head_dropout`, `split_long_instead_of_drop`, `max_audio_seconds`.
+
+**Inference config (`6_config.json`).** Two sections: `shared` and `modes`. Simpler than training. Task names live in `6_tasks.json`.
+
+**Tasklist row.** Required: `label`, `target`, `task_type`. Unknown keys are hard errors (typo guard). Full field list in `_templates/tasklist.md` (filled in Chunk 9).
+
+**Run folder.** Contains `run.log`, `events.jsonl`, `config_snapshot.json`, `env_snapshot.txt` (Chunk 12), `sspx_version.txt` (Chunk 12), `.done_<phase>` sentinel, per-epoch predictions JSONL, metrics, plots, and the best model under `models/<run-name>/best_model/`.
+
+## Pipeline
+
+1. `0_env_setup` creates the `ssp` CPU env or the `ssp-cuda` GPU env.
+2. `1_data_prep` downloads corpora to `data/raw/`, unpacks to `data/unpacked/`, writes 16 kHz WAV to `data/processed_audio/`, writes canonical JSONL to `data/processed_jsonl/`.
+3. `2_data_analysis` describes the canonical JSONL. Reports go to `data/reports/`.
+4. `3_annotator` mints Praat TextGrids to `data/annot_staging/`. After human annotation, reads them back to JSONL.
+5. `4_instance_models` trains utterance-level classifiers and regressors. Writes to `runs/` and `models/`.
+6. `5_frame_models` trains 50 Hz frame-level classifiers and regressors. Writes to `runs/` and `models/`.
+7. `6_inference` runs a trained model on new audio. Writes predictions to `data/runs/<timestamp>/`.
+
+## Package layout (target, after Chunk 4)
+
+```
+sspx/
+├── cli.py             typer app, dispatch only
+├── commands/          one file per verb
+├── config.py          layered resolution
+├── paths.py           SSP_DATA, SSP_MODELS, SSP_RUNS
+├── logging.py         run.log + events.jsonl
+├── _legacy/           v0 shims that call utils_*_train.py
+└── defaults/          bundled config.toml and factory assets
+```
+
+## Links
+
+Pointers resolve against `${PACK_PATH}` and `${ICM_REF}` set in `.local/paths.md` (gitignored). See `.local/paths.md.example`.
+
+- Pack: `${PACK_PATH}`.
+- Code-family profile: `${PACK_PATH}/profiles/project-code/SKILL.md`.
+- ICM reference: `${ICM_REF}`.
+- Fold-back artifact: `PACK_CONTRIBUTIONS.md`.
+- Pipeline diagram (future): `docs/img/pipeline.png`.

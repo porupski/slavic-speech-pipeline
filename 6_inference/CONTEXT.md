@@ -1,0 +1,38 @@
+# 6_inference — run a trained model on new audio
+
+One job: load a trained instance-level or frame-level model and emit predictions for a batch of audio files.
+
+## Inputs
+
+- **Working (this run):** a trained model folder at `../models/<run-name>/best_model/`.
+- **Working (this run):** an audio batch, either `../data/processed_audio/<corpus>/` or a bespoke folder named in `./6_config.json`.
+- **Reference (every run):** `./6_README.md`.
+- **Reference (every run):** `./6_config.json` (shared caps, run modes).
+- **Reference (every run):** `./6_tasks.json` (named task presets: model path, task name, post-processing).
+- **Reference (every run):** `./utils_instance_infer.py` or `./utils_frame_infer.py`.
+- **Reference (every run):** `./vowels_by_language.json` (frame post-processing for stress).
+- **Reference (every run):** `../BLUEPRINT.md` (Schema, Hard rules).
+
+Do NOT load: training-only files from the run folder (optimizer state, per-epoch predictions). `./__pycache__/`. Scaffold files that still carry the `-WIP` suffix unless the task explicitly points at them.
+
+## Process
+
+1. Pick the model and the task preset.
+2. **Current form, frame classification (live):** `python run_63_frame_classification_inference.py --config 6_config.json --mode {test|demo|full}`.
+3. **Current form, other tasks:** the `run_61_*`, `run_62_*`, `run_64_*`, `run_65_*` runners carry a `-WIP` suffix. Treat them as scaffolds, not as a shipped interface.
+4. From Chunk 10 on, use `sspx infer <model-dir-or-task> [--audio PATH] [--mode M] [--gpu N]`.
+5. GPU opt-in: `CUDA_VISIBLE_DEVICES=""` before `import torch`. The runner reads `shared.reserved_gpu` from `6_config.json` and opts in only when `--use_gpu` is set or when `shared.use_cuda` is `true`.
+
+## Outputs
+
+- `../data/runs/<YYYY-MM-DD>_<HHMMSS>_<model_tag>_<task_name>/` holding `run.log`, `predictions.jsonl`, optional frame-strip plots.
+
+## Check
+
+- **Who or what checks:** script.
+- **Pass criterion:** `predictions.jsonl` row count matches the audio file count (or the frame count for frame tasks). No row carries a null `pred_raw`. The log reports non-zero audio seconds processed.
+- **On fail:** stop here. Do not promote the predictions into a deliverable.
+
+## Delegation prompt
+
+Run inference for one task in `6_inference/` for slavic-speech-pipeline. Read `6_inference/6_README.md`, `6_inference/6_config.json`, and `6_inference/6_tasks.json`. Use `python run_63_frame_classification_inference.py` for the live frame task. For instance tasks, follow the `-WIP` runners only if the user asks (they are scaffolds). Write the output under `../data/runs/<YYYY-MM-DD>_<HHMMSS>_<model_tag>_<task_name>/`. Do not commit anything under `../data/`.

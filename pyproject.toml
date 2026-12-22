@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sspx"
+version = "0.0.1"
+description = "slavic-speech-pipeline command-line interface"
+requires-python = ">=3.10"
+dependencies = [
+  "typer>=0.12",
+]
+
+[project.scripts]
+sspx = "sspx.cli:app"
+
+[tool.setuptools.packages.find]
+include = ["sspx*"]

@@ -1,0 +1,25 @@
+# .local/paths.md — per-machine agent pointers
+
+This file is the template. Copy it to `.local/paths.md` and fill the real paths. The copy is gitignored. The template stays committed so a fresh clone knows what to set.
+
+## Required
+
+- `PACK_PATH` — absolute path to a local clone of `writing_code_reference_pack`.
+- `ICM_REF` — absolute path to a local clone of `icm-architect-main`.
+
+## Format
+
+Plain `KEY=VALUE` lines, one per entry. Agents and scripts parse the lines.
+
+```
+PACK_PATH=/path/to/writing_code_reference_pack
+ICM_REF=/path/to/icm-architect-main
+```
+
+## Why this file exists
+
+The repo is public. Private folder layouts do not belong in committed files. Every reference to the pack or to ICM in `AGENTS.md`, `BLUEPRINT.md`, and `_shared/*.md` uses `${PACK_PATH}` or `${ICM_REF}`. The real paths live here, on your machine only.
+
+## Fallback
+
+If the file is missing, the agent asks the user for the paths at session start.

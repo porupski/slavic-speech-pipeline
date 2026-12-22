@@ -1,0 +1,48 @@
+# LOG · slavic-speech-pipeline
+
+Append-only session journal. Newest entry on top. Every entry datetime-stamped from the system clock (`date '+%Y-%m-%d %H:%M'`). Never edit old entries. A correction is a new entry that names the one it corrects.
+
+Log each relevant step: a file created, moved, or materially changed; a decision and its reason; a run launched or finished (command + output dir); a dead end; a handoff prompt written. Do not log individual tool calls.
+
+---
+
+## 2026-12-22 13:11 · Chunk 5 landed on branch `ssp-cli`
+- **what:** moved the `doctor` verb out of `sspx/cli.py` into `sspx/commands/doctor.py` (new `sspx/commands/` package). Six checks, one line per check, pass/fail + one-line fix hint on fail: (a) `ssp` env active, (b) `${PACK_PATH}` / `${ICM_REF}` resolve to real dirs via `.local/paths.md`, (c) `CUDA_VISIBLE_DEVICES` empty or unset, (d) `data/` `runs/` `models/` `stock_models/` exist and writable, (e) `_tools/links.py` passes, (f) `_tools/symlinks.py` reports zero broken. Prints `doctor: N/M checks passed`. Exits 0 all-pass, 1 any-fail.
+- **where:** `sspx/commands/__init__.py`, `sspx/commands/doctor.py`, `sspx/cli.py`, `COMMANDS.md`, `LOG.md`.
+- **why:** Chunk 5 of the 13-chunk restructure plan. Gives the agent and Ivan a single command that catches the half-dozen env mismatches that silently break later stages (wrong python, missing pointers, GPU grabbed by default, unwritable `runs/`, broken symlink farm).
+- **verified:** `sspx doctor` → `6/6 checks passed`, exit 0. `CUDA_VISIBLE_DEVICES=2 sspx doctor` → `5/6`, exit 1, fix hint printed. `sspx --help` still lists six verbs. Engine is wired and proven, so no `-WIP` suffix.
+- **next:** Chunk 6 picks up pack-fold-back work. Do not start without Ivan's confirmation.
+
+---
+
+## 2026-12-22 12:45 · Chunk 4 landed on branch `ssp-cli`
+- **what:** added `pyproject.toml` (setuptools, `sspx = sspx.cli:app`, `typer>=0.12`), `sspx/__init__.py` (version `0.0.1`), `sspx/cli.py` (typer app, top-level dispatch only). Verbs: `version`, `doctor` (Chunk 5), `prep dataset` (Chunk 7), `train instance|frame` (Chunk 8), `run tasklist` (Chunk 9), `infer` (Chunk 10). Each non-`version` verb prints `sspx <verb>: stub. Lands in Chunk N.` and exits with code 2.
+- **where:** repo root (`pyproject.toml`), new `sspx/` package.
+- **why:** Chunk 4 of the 13-chunk restructure plan. Gives a cold agent one real `sspx --help` surface so later chunks can swap stub implementations without rewiring the dispatch.
+- **verified:** `pip install -e .` in `ssp` env succeeded. `sspx --help` lists six verbs. `sspx version` prints `0.0.1`. `sspx doctor` exits 2 with the stub banner. `python _tools/links.py` reports 99 links OK (up from 95; +4 come from the Chunk 4 files).
+- **next:** Chunk 5 — `sspx doctor`. Plan: move the `doctor` verb into `sspx/commands/doctor.py`, check `ssp` env presence, `CUDA_VISIBLE_DEVICES` default, `${PACK_PATH}` / `${ICM_REF}` resolution, writability of `data/`, `runs/`, `models/`, `stock_models/`, and that `_tools/symlinks.py` would succeed. On fail, print a one-line fix per finding.
+
+---
+
+## 2026-12-22 13:15 · Chunk 3 landed on branch `ssp-cli`
+- **what:** created `CONTEXT.md` in `0_env_setup/`, `1_data_prep/`, `2_data_analysis/`, `3_annotator/`, `4_instance_models/`, `5_frame_models/`, `6_inference/`. Each follows `_templates/stage-CONTEXT.md`: one-job line, exact backticked inputs (working and reference), process with concrete commands, exact outputs, one concrete check, delegation prompt. Word counts: 230 to 380 per file, all under the 500-token ceiling.
+- **where:** each chapter folder at the repo root.
+- **why:** ICM compliance. A cold agent can now walk from `AGENTS.md` to any stage contract in at most two reads.
+- **next:** also extended `_tools/links.py` to scan `[0-9]_*/CONTEXT.md` and to skip placeholder paths (`<...>`), glob patterns (`*`), `__pycache__`, and gitignored output roots (`../runs/`, `../data/`, `../models/`, `../stock_models/`). `python _tools/links.py` reports 95 links OK.
+- **next:** proceed with Chunk 4 after Ivan confirms (`pyproject.toml`, `sspx/` skeleton, typer CLI shell).
+
+---
+
+## 2026-12-22 12:40 · Privacy fix on Chunks 1 and 2 (corrects 2026-12-22 12:00)
+- **what:** replaced every hardcoded absolute path to `writing_code_reference_pack` and `icm-architect-main` with `${PACK_PATH}` and `${ICM_REF}` across `AGENTS.md`, `BLUEPRINT.md`, `_shared/{rules,voice,colors}.md`, `COMMANDS.md`. Added `.local/paths.md.example` (committed) and `.local/paths.md` (gitignored). Appended `.local/paths.md` to `.gitignore`.
+- **where:** repo root, `_shared/`, `.local/`, `.gitignore`.
+- **why:** the 12:00 entry committed private folder paths into a public repo. The pointer convention keeps the shell usable without exposing anyone's layout.
+- **next:** proceed with Chunk 3 after Ivan confirms.
+
+---
+
+## 2026-12-22 12:00 · Chunks 1 and 2 landed on branch `ssp-cli`
+- **what:** created `AGENTS.md`, root `CONTEXT.md`, `BLUEPRINT.md`, this `LOG.md`, `COMMANDS.md`, `PACK_CONTRIBUTIONS.md`, `_shared/{voice,colors,rules}.md`, `_templates/{stage-CONTEXT.md, script-header.py, tasklist.md stub}`, `_tools/{links.py, index.py, symlinks.py}`, `_meta/schema.md`.
+- **where:** repo root, `_shared/`, `_templates/`, `_tools/`, `_meta/`.
+- **why:** the 13-chunk restructure plan locked in on 2026-12-22. Chunks 1 and 2 add the ICM shell and the writing-pack files so a cold agent can route. No chapter folders were touched.
+- **next:** Ivan reviews. On confirmation, start Chunk 3 (per-chapter `CONTEXT.md` contracts for `0_env_setup` through `6_inference`).

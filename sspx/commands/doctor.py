@@ -1,0 +1,173 @@
+"""sspx doctor — health check the environment.
+
+Runs six checks and prints one line per check. Exits 0 if all pass, 1 if any
+fail. The pointer convention for ${PACK_PATH} / ${ICM_REF} lives in
+.local/paths.md (gitignored); see .local/paths.md.example for the format.
+"""
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import typer
+
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+SSP_PYTHON = "/home/ivan/miniforge3/envs/ssp/bin/python"
+PATHS_FILE = REPO_ROOT / ".local" / "paths.md"
+WRITABLE_DIRS = ("data", "runs", "models", "stock_models")
+
+
+def _emit(ok: bool, msg: str, fix: str | None = None) -> bool:
+    tag = "PASS" if ok else "FAIL"
+    typer.echo(f"{tag} {msg}")
+    if not ok and fix:
+        typer.echo(f"     fix: {fix}")
+    return ok
+
+
+def _check_ssp_env() -> bool:
+    exe = sys.executable
+    if exe == SSP_PYTHON:
+        return _emit(True, f"ssp env active ({exe})")
+    if "/envs/ssp/" in exe:
+        return _emit(True, f"ssp env on PATH ({exe})")
+    return _emit(
+        False,
+        f"ssp env not active (python is {exe})",
+        "mamba activate ssp",
+    )
+
+
+def _read_paths_md() -> dict[str, str]:
+    if not PATHS_FILE.exists():
+        return {}
+    out: dict[str, str] = {}
+    for raw in PATHS_FILE.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        out[key.strip()] = value.strip()
+    return out
+
+
+def _check_pointers() -> bool:
+    if not PATHS_FILE.exists():
+        return _emit(
+            False,
+            ".local/paths.md missing",
+            "cp .local/paths.md.example .local/paths.md && edit it",
+        )
+    pointers = _read_paths_md()
+    ok = True
+    for key in ("PACK_PATH", "ICM_REF"):
+        value = pointers.get(key)
+        if not value:
+            ok = _emit(
+                False,
+                f"{key} not set in .local/paths.md",
+                f"add `{key}=/abs/path/...` to .local/paths.md",
+            ) and ok
+            continue
+        path = Path(value)
+        if not path.is_dir():
+            ok = _emit(
+                False,
+                f"{key}={value} is not a directory",
+                f"point {key} at an existing directory",
+            ) and ok
+            continue
+        _emit(True, f"{key} resolves ({path})")
+    return ok
+
+
+def _check_cuda_env() -> bool:
+    raw = os.environ.get("CUDA_VISIBLE_DEVICES")
+    if raw is None:
+        return _emit(True, "CUDA_VISIBLE_DEVICES unset")
+    if raw == "":
+        return _emit(True, 'CUDA_VISIBLE_DEVICES=""')
+    return _emit(
+        False,
+        f"CUDA_VISIBLE_DEVICES={raw!r} (must be empty or unset at process start)",
+        "unset CUDA_VISIBLE_DEVICES  # GPU opts in through --gpu N",
+    )
+
+
+def _check_dirs() -> bool:
+    ok = True
+    for name in WRITABLE_DIRS:
+        path = REPO_ROOT / name
+        if not path.is_dir():
+            ok = _emit(
+                False,
+                f"{name}/ missing",
+                f"mkdir -p {path}",
+            ) and ok
+            continue
+        if not os.access(path, os.W_OK):
+            ok = _emit(
+                False,
+                f"{name}/ not writable",
+                f"chmod u+w {path}",
+            ) and ok
+            continue
+        _emit(True, f"{name}/ exists and writable")
+    return ok
+
+
+def _run_tool(script: str) -> tuple[bool, str]:
+    path = REPO_ROOT / "_tools" / script
+    if not path.exists():
+        return False, f"_tools/{script} not found"
+    result = subprocess.run(
+        [sys.executable, str(path)],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+    )
+    stdout = (result.stdout or "").strip().splitlines()
+    tail = stdout[-1] if stdout else (result.stderr or "").strip().splitlines()[-1:] or [""]
+    tail_line = tail if isinstance(tail, str) else (tail[0] if tail else "")
+    return result.returncode == 0, tail_line
+
+
+def _check_links() -> bool:
+    ok, tail = _run_tool("links.py")
+    if ok:
+        return _emit(True, f"_tools/links.py OK — {tail}")
+    return _emit(
+        False,
+        f"_tools/links.py failed — {tail}",
+        "python _tools/links.py  # see the full failure list",
+    )
+
+
+def _check_symlinks() -> bool:
+    ok, tail = _run_tool("symlinks.py")
+    if ok:
+        return _emit(True, f"_tools/symlinks.py OK — {tail}")
+    return _emit(
+        False,
+        f"_tools/symlinks.py reported broken links — {tail}",
+        "python _tools/symlinks.py  # see which symlinks are broken",
+    )
+
+
+def doctor() -> None:
+    """Health check the slavic-speech-pipeline environment."""
+    checks = (
+        _check_ssp_env,
+        _check_pointers,
+        _check_cuda_env,
+        _check_dirs,
+        _check_links,
+        _check_symlinks,
+    )
+    results = [check() for check in checks]
+    passed = sum(1 for r in results if r)
+    total = len(results)
+    typer.echo(f"doctor: {passed}/{total} checks passed")
+    raise typer.Exit(code=0 if passed == total else 1)

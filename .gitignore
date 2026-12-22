@@ -15,6 +15,9 @@ misc/
 docs/mockup
 docs/img/guide_imgs/.trash
 
+# --- per-machine agent pointers (template stays committed) -------------------
+.local/paths.md
+
 # --- local backups (created before risky edits) ------------------------------
 *.BACKUP.*
 *.wav
