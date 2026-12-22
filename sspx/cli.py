@@ -1,8 +1,8 @@
 """sspx CLI — top-level dispatch.
 
-version:  2026-12-22 18:30
+version:  2026-12-22 19:05
 author:   Ivan Porupski
-changed:  Chunk 9 — `run` sub-app now wires through sspx.commands.run (real engine).
+changed:  Chunk 10 — `infer` is now wired through sspx.commands.infer (real engine).
 """
 import typer
 
@@ -10,6 +10,7 @@ from sspx import __version__
 from sspx.commands import doctor as doctor_cmd
 from sspx.commands import download as download_cmd
 from sspx.commands import env as env_cmd
+from sspx.commands import infer as infer_cmd
 from sspx.commands import list as list_cmd
 from sspx.commands import prep as prep_cmd
 from sspx.commands import run as run_cmd
@@ -53,10 +54,7 @@ app.add_typer(run_cmd.run_app, name="run")
 app.add_typer(list_cmd.list_cmd, name="list")
 
 
-@app.command()
-def infer() -> None:
-    """Run a trained model on new audio. (Chunk 10)"""
-    _not_yet("infer", "10")
+app.command(name="infer")(infer_cmd.infer)
 
 
 @app.command()

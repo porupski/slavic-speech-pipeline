@@ -20,7 +20,7 @@ Do NOT load: training-only files from the run folder (optimizer state, per-epoch
 1. Pick the model and the task preset.
 2. **Current form, frame classification (live):** `python run_63_frame_classification_inference.py --config 6_config.json --mode {test|demo|full}`.
 3. **Current form, other tasks:** the `run_61_*`, `run_62_*`, `run_64_*`, `run_65_*` runners carry a `-WIP` suffix. Treat them as scaffolds, not as a shipped interface.
-4. From Chunk 10 on, use `sspx infer <model-dir-or-task> [--audio PATH] [--mode M] [--gpu N]`.
+4. **Chunk 10 (live):** `sspx infer --task {fp|primary_stress} [--mode {test|demo|full}] [--gpu N] [--audio PATH] [--model-name NAME] [--run-name NAME]`. Dispatcher auto-detects the quadrant from `6_tasks.json` and forwards to `run_63_frame_classification_inference.py`. Tasks under the three WIP quadrants hard-error with a pointer to their port plan.
 5. GPU opt-in: `CUDA_VISIBLE_DEVICES=""` before `import torch`. The runner reads `shared.reserved_gpu` from `6_config.json` and opts in only when `--use_gpu` is set or when `shared.use_cuda` is `true`.
 
 ## Outputs
