@@ -67,7 +67,7 @@ def main() -> None:
               f"(physical GPU {reserved_gpu} → cuda:0 in-process)")
     else:
         os.environ["CUDA_VISIBLE_DEVICES"] = ""
-        print(f"🖥️  CPU mode (pass --use_gpu to arm physical GPU {reserved_gpu})")
+        print(f"🖥️  CPU mode (pass `sspx infer ... --gpu {reserved_gpu}` or the legacy `--use_gpu` flag to arm physical GPU {reserved_gpu})")
 
     import utils_frame_infer as ufi
     from utils_frame_infer import (

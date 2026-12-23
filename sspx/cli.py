@@ -60,8 +60,22 @@ def new(what: str) -> None:
 
 @_typer_app.command()
 def version() -> None:
-    """Print the installed sspx version."""
-    typer.echo(__version__)
+    """Print the installed sspx version (with git SHA suffix from a repo checkout)."""
+    import subprocess
+    from pathlib import Path
+    out = __version__
+    repo_root = Path(__file__).resolve().parent.parent
+    if (repo_root / ".git").exists():
+        try:
+            sha = subprocess.run(
+                ["git", "-C", str(repo_root), "rev-parse", "--short", "HEAD"],
+                capture_output=True, text=True, timeout=2,
+            )
+            if sha.returncode == 0 and sha.stdout.strip():
+                out = f"{out}+{sha.stdout.strip()}"
+        except (FileNotFoundError, subprocess.TimeoutExpired):
+            pass
+    typer.echo(out)
 
 
 _typer_app.command(name="doctor")(doctor_cmd.doctor)
