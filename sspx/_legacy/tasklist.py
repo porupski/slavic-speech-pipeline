@@ -1,15 +1,18 @@
 """sspx._legacy.tasklist — walk a task_list.json and dispatch each row.
 
-version:  2026-12-22 18:30
+version:  2026-12-23
 author:   Ivan Porupski
-changed:  Chunk 9 — orchestrator for `sspx run tasklist`. Detects engine from
+changed:  Chunk 12 — switch SKIPPED gate from "folder exists non-empty" to
+          ".done_row_<label> sentinel exists" and write that sentinel at the
+          end of each successful row. Also drop list_root-level env_snapshot
+          and sspx_version so the sweep itself is fingerprinted.
+          Chunk 9 — orchestrator for `sspx run tasklist`. Detects engine from
           cwd (4_instance_models/ -> instance, 5_frame_models/ -> frame),
           subprocess-dispatches each row through the Chunk-8 shims with
           SSPX_TASK_JSON + SSPX_RUN_DIR_OVERRIDE, reads back the runner's
           _sspx_task_result.json, writes a per-engine summary CSV and PNG.
-          Existing non-empty run_dir -> SKIPPED. Byte-identical CSV schema to
-          43_run_task_list.py and 53_run_task_list.py so Chunk 11 forwarders
-          can drop in without surprise.
+          Byte-identical CSV schema to 43_run_task_list.py and
+          53_run_task_list.py so Chunk 11 forwarders drop in without surprise.
 """
 from __future__ import annotations
 
@@ -24,6 +27,12 @@ from pathlib import Path
 
 from sspx._legacy import frame as _frame
 from sspx._legacy import instance as _instance
+from sspx._legacy.snapshots import (
+    done_sentinel_exists,
+    write_done_sentinel,
+    write_env_snapshot,
+    write_sspx_version,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
@@ -208,6 +217,12 @@ def run_tasklist(
         "list_dir": list_dir, "tasks_path": str(tasks_path),
     }, indent=2))
 
+    # Chunk 12: list_root fingerprint — env + sspx version for the sweep as a
+    # whole. Per-row config_snapshot.json lands inside each row folder when the
+    # child runner calls write_run_snapshots.
+    write_env_snapshot(list_root)
+    write_sspx_version(list_root)
+
     csv_fields = INSTANCE_CSV_FIELDS if engine == "instance" else FRAME_CSV_FIELDS
     csv_path = list_root / "task_list_summary.csv"
     # Preserve any prior CSV when reusing --list-dir so SKIPPED rows carry
@@ -223,14 +238,16 @@ def run_tasklist(
 
         run_dir = list_root / task["label"]
         run_dir_rel = str(run_dir.relative_to(REPO_ROOT))
+        row_sentinel = f"row_{task['label']}"
         result: dict | None = None
         error = ""
         t0 = time.time()
 
-        # SKIPPED semantics: if run_dir already exists and is non-empty, assume a prior
-        # pass completed and leave it alone. Fresh list_root -> no row ever collides.
-        if run_dir.exists() and any(run_dir.iterdir()):
-            print(f"⏭️  SKIPPED (output dir exists non-empty): {run_dir_rel}")
+        # Chunk 12: SKIPPED semantics use the row sentinel, not folder existence.
+        # A half-finished row has a run_dir but no .done_row_<label>, so a
+        # re-run with --list-dir will re-run it. Fresh list_root -> no collision.
+        if done_sentinel_exists(run_dir, row_sentinel):
+            print(f"⏭️  SKIPPED (.done_{row_sentinel} present): {run_dir_rel}")
             error = "SKIPPED"
         else:
             try:
@@ -272,6 +289,13 @@ def run_tasklist(
         with open(csv_path, "a", newline="") as f:
             csv.DictWriter(f, fieldnames=csv_fields).writerow(row)
         sys.stdout.flush(); sys.stderr.flush()
+
+        # Chunk 12: row sentinel marks "this row completed cleanly" — the skip
+        # gate on a --list-dir re-run. Only on empty error; SKIPPED rows already
+        # had the sentinel so they stay; failed rows land no sentinel so they
+        # re-run next time.
+        if not error:
+            write_done_sentinel(run_dir, row_sentinel, started_at=t0)
 
         elapsed = time.time() - list_t0
         remaining = len(tasks) - task_idx

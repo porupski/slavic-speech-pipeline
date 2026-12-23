@@ -6,6 +6,40 @@ Newest block on top. Older blocks are never edited. A correction is a new block 
 
 ---
 
+## 2026-12-23 · Reproducibility hooks + phase sentinels (Chunk 12)
+
+status: LOCAL DONE. REMOTE PENDING one single-run smoke + one tasklist resume smoke on kt-gpu2.
+cmd:
+```
+mamba activate ssp
+
+# Every run folder now carries three fingerprint files + a .done_<phase> sentinel.
+cd 4_instance_models && python run_41_classification.py --mode test --use_gpu --target hr_bench_v1_gender
+ls ../runs/test/*/
+#   expect: config_snapshot.json, env_snapshot.txt, sspx_version.txt,
+#           .done_phase1_dev, .done_phase2_test (+ existing run artifacts)
+
+# Tasklist resume semantics (two rows). First run lands both sentinels; delete
+# one, re-run with --list-dir on the same list_root, expect row 1 to re-run
+# and row 2 to SKIP.
+cd 4_instance_models
+sspx run tasklist task_list_SMOKE.json --mode test --gpu 1
+#   -> runs/train_instance/<ts>_task_list/<row_label>/.done_row_<row_label>
+ls ../runs/train_instance/<list_root>/<row1>/.done_row_<row1>   # exists
+rm ../runs/train_instance/<list_root>/<row1>/.done_row_<row1>
+sspx run tasklist task_list_SMOKE.json --mode test --gpu 1 --list-dir <existing>
+#   -> row 1 re-runs; row 2 "SKIPPED (.done_row_<row2> present)"
+
+# Inference also writes .done_inference at the return.
+sspx infer --task fp --mode demo --gpu 1
+ls runs/inference_frame/inference_input/*/.done_inference
+```
+result (local, Lenovo): AST clean on all 8 edited files (3 engines, 3 legacy runners, tasklist orchestrator, new snapshots helper). Round-trip helper call writes the four files with the right content (version lines: `sspx 0.0.1` / `git <SHA>` / `dirty` or empty; config_snapshot keys: `resolved`, `raw_file`, `task_row`, `env`, `run_mode`; sentinel payload: `{"finished": "<iso>", "exit_code": 0, "elapsed_s": <s>}`). Tasklist skip simulation: completed row -> SKIPPED, half-finished row (folder exists, no sentinel) -> RE-RUN, new row -> RE-RUN.
+result (remote, kt-gpu2): PENDING. See cmd block above.
+notes: New file is `sspx/_legacy/snapshots.py` with `write_run_snapshots(run_dir, cfg, raw_config=None, config_path=None)`, `write_done_sentinel(run_dir, phase, started_at=None)`, `done_sentinel_exists(run_dir, phase)`, and three leaf helpers (`write_config_snapshot`, `write_env_snapshot`, `write_sspx_version`). `pip freeze` is cached per process so tasklist sweeps don't repeat it. `config_snapshot.json` is the MVP shape — resolved cfg + raw file + SSPX_TASK_JSON row + env vars + run_mode. Full per-field provenance (which value came from which layer) is deferred; anyone wanting it can replay the layering from the raw file + task_row + env. The existing `config.json` write in each engine is unchanged. Sentinels are tiny JSON (not empty files) so wall-clock + elapsed_s are visible without re-reading run.log. The tasklist orchestrator also drops `env_snapshot.txt` + `sspx_version.txt` at the list_root so the sweep itself is fingerprinted (per-row `config_snapshot.json` lands inside each row via the child runner).
+
+---
+
 ## 2026-12-22 · Deprecation shims — old runners forward to `sspx` (Chunk 11)
 
 status: LOCAL DONE. REMOTE PENDING one shim-invocation smoke on kt-gpu2.

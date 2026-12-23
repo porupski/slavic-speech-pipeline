@@ -2,7 +2,7 @@
 
 Stable architecture reference. Edit only when the architecture changes. Bump `Last-updated` and log the change in `LOG.md`.
 
-Last-updated: 2026-12-22
+Last-updated: 2026-12-23
 
 ## Purpose
 
@@ -50,7 +50,7 @@ Train and ship speech models for Slavic languages. The pipeline downloads public
 
 **Tasklist row.** Required: `label`, `target`, `task_type`. Unknown keys are hard errors (typo guard). Full field list in `_templates/tasklist.md` (filled in Chunk 9).
 
-**Run folder.** Contains `run.log`, `events.jsonl`, `config_snapshot.json`, `env_snapshot.txt` (Chunk 12), `sspx_version.txt` (Chunk 12), `.done_<phase>` sentinel, per-epoch predictions JSONL, metrics, plots, and the best model at `models/{bucket}/{session}/{run_name}/best_model/`.
+**Run folder.** Contains `run.log`, `events.jsonl`, `config_snapshot.json`, `env_snapshot.txt`, `sspx_version.txt`, `.done_<phase>` sentinel (`phase1_dev`, `phase2_test` for training; `inference` for inference; `row_<label>` for tasklist rows), per-epoch predictions JSONL, metrics, plots, and the best model at `models/{bucket}/{session}/{run_name}/best_model/`. Missing sentinel = "re-run me" signal for `sspx run tasklist` sweep resumption.
 
 **Session.** The unit of work that converges on ONE good model. All runs and tasklists inside a session feed one eventual nomination. After nomination, the winner is promoted + published + the rest of the session's `runs/` and `models/` artifacts are nuked to reclaim disk. The layout landed in Chunk 10.5; the publish workflow (nominate → HF card + hero image + session report → nuke ceremony) is deferred. Full vision: `ref_files/2026-12-22_session_publish_workflow.md`.
 
