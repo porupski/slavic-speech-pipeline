@@ -22,7 +22,9 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))          # utils_frame_infer.py lives next to this runner
+# Chunk 14.2: utils_frame_infer.py moved to sspx/engines/inference/;
+# this .legacy runner stays in the chapter dir until the 14.6 git rm.
+sys.path.insert(0, str(HERE.parent / "sspx" / "engines" / "inference"))
 
 
 def parse_args() -> argparse.Namespace:

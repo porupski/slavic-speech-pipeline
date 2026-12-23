@@ -50,7 +50,9 @@ from datetime import datetime
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+# Chunk 14.2: utils_frame_train.py moved to sspx/engines/frame_models/;
+# this .legacy runner stays in the chapter dir until the 14.6 git rm.
+sys.path.insert(0, str(HERE.parent / "sspx" / "engines" / "frame_models"))
 TASK_TYPE = "classification"   # ch5 engine is classification-only for now
 
 

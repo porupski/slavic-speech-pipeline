@@ -23,7 +23,9 @@ from pathlib import Path
 
 TASK_TYPE = "classification"
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))          # utils_instance_train.py lives next to this runner
+# Chunk 14.2: utils_instance_train.py moved to sspx/engines/instance_models/;
+# this .legacy runner stays in the chapter dir until the 14.6 git rm.
+sys.path.insert(0, str(HERE.parent / "sspx" / "engines" / "instance_models"))
 
 
 def parse_args() -> argparse.Namespace:
