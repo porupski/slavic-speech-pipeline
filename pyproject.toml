@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = {file = "LICENSE"}
 authors = [
-    {name = "Ivan Porupski", institute = "Jožef Stefan Institute, Slovenia", email = "ivan.porupski@ijs.si"},
+    {name = "Ivan Porupski (Jožef Stefan Institute, Slovenia)", email = "ivan.porupski@ijs.si"},
 ]
 keywords = ["speech", "wav2vec2", "slavic", "parlaspeech", "croatian", "serbian", "slovene", "czech", "polish", "cli"]
 classifiers = [
