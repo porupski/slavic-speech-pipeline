@@ -18,13 +18,10 @@ replacement for the notebook's input-gated GPU guard. We NEVER touch another GPU
 import argparse
 import json
 import os
-import sys
+from importlib.resources import files
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-# Chunk 14.2: utils_frame_infer.py moved to sspx/engines/inference/;
-# this .legacy runner stays in the chapter dir until the 14.6 git rm.
-sys.path.insert(0, str(HERE.parent / "sspx" / "engines" / "inference"))
+ENGINE_PKG = files("sspx.engines.inference")
 
 
 def parse_args() -> argparse.Namespace:
@@ -32,10 +29,10 @@ def parse_args() -> argparse.Namespace:
         description=__doc__.splitlines()[0],
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
-    p.add_argument("--config", "-c", default=str(HERE / "6_config.json"),
-                   help="path to 6_config.json")
+    p.add_argument("--config", "-c", default=str(ENGINE_PKG / "config.json"),
+                   help="path to config.json")
     p.add_argument("--task", "-t", required=True,
-                   help="task key under 6_tasks.json/frame_classification "
+                   help="task key under tasks.json/frame_classification "
                         "(e.g. 'fp', 'primary_stress')")
     p.add_argument("--mode", "-m", choices=["test", "demo", "full"], default="full",
                    help="run_mode; caps cap_files")
@@ -71,8 +68,8 @@ def main() -> None:
         os.environ["CUDA_VISIBLE_DEVICES"] = ""
         print(f"🖥️  CPU mode (pass `sspx infer ... --gpu {reserved_gpu}` or the legacy `--use_gpu` flag to arm physical GPU {reserved_gpu})")
 
-    import utils_frame_infer as ufi
-    from utils_frame_infer import (
+    from sspx.engines.inference import utils_frame_infer as ufi
+    from sspx.engines.inference.utils_frame_infer import (
         load_config, print_config_summary, resolve_device,
         run_inference, sample_plot_examples, N_PLOT_EXAMPLES,
         print_project_info,

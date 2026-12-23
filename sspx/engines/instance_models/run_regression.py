@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""run_41_classification — instance classification runner (chapter 4).
+"""run_42_regression — instance regression runner (chapter 4).
 
-The command-line twin of 41_train_instance_classification.ipynb — same engine
+The command-line twin of 42_train_instance_regression.ipynb — same engine
 (utils_instance_train.py), same 4_config.json, no interactive prompts. This is
 the tool for FULL runs: launch it in tmux and walk away.
 
 Usage:
-  python run_41_classification.py                       # run_mode from 4_config.json, CPU
-  python run_41_classification.py --mode demo --use_gpu # demo run on the reserved GPU
-  python run_41_classification.py -m full --use_gpu -t parlaspeech_rs_fp_present
+  python run_42_regression.py                       # run_mode from 4_config.json, CPU
+  python run_42_regression.py --mode demo --use_gpu # demo run on the reserved GPU
+  python run_42_regression.py -m full --use_gpu -t parlaspeech_rs_sentiment
 
 Device policy: CPU by default (safe, prompt-free). --use_gpu arms the reserved
 GPU from 4_config.json (shared.reserved_gpu) — the explicit, non-interactive
@@ -18,14 +18,11 @@ replacement for the notebook's input-gated GPU guard. We NEVER touch another GPU
 import argparse
 import json
 import os
-import sys
+from importlib.resources import files
 from pathlib import Path
 
-TASK_TYPE = "classification"
-HERE = Path(__file__).resolve().parent
-# Chunk 14.2: utils_instance_train.py moved to sspx/engines/instance_models/;
-# this .legacy runner stays in the chapter dir until the 14.6 git rm.
-sys.path.insert(0, str(HERE.parent / "sspx" / "engines" / "instance_models"))
+TASK_TYPE = "regression"
+ENGINE_PKG = files("sspx.engines.instance_models")
 
 
 def parse_args() -> argparse.Namespace:
@@ -33,12 +30,12 @@ def parse_args() -> argparse.Namespace:
         description=__doc__.splitlines()[0],
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
-    p.add_argument("--config", "-c", default=str(HERE / "4_config.json"),
-                   help="path to 4_config.json")
+    p.add_argument("--config", "-c", default=str(ENGINE_PKG / "config.json"),
+                   help="path to config.json")
     p.add_argument("--mode", "-m", choices=["test", "demo", "full"], default=None,
-                   help="override run_mode from 4_config.json")
+                   help="override run_mode from config.json")
     p.add_argument("--target", "-t", default=None,
-                   help="override the classification target preset from 4_config.json")
+                   help="override the regression target preset from config.json")
     p.add_argument("--use_gpu", action="store_true",
                    help="arm the reserved GPU (no prompt); default is CPU")
     p.add_argument("--session", default=None,
@@ -64,13 +61,13 @@ def main() -> None:
         os.environ["CUDA_VISIBLE_DEVICES"] = ""
         print(f"🖥️  CPU mode (pass --use_gpu to arm physical GPU {reserved_gpu})")
 
-    import utils_instance_train as uit
-    from utils_instance_train import (
+    from sspx.engines.instance_models import utils_instance_train as uit
+    from sspx.engines.instance_models.utils_instance_train import (
         load_config, validate_config, resolve_device, print_config_summary,
         resolve_target, load_and_cap_splits, print_rough_eta,
-        build_label_maps,
+        fit_normalizer,
         make_run_dirs, load_feature_extractor, run_phase,
-        print_recalibrated_eta, print_run_summary, plot_test_confusion, spot_check,
+        print_recalibrated_eta, print_run_summary, plot_test_scatter, spot_check,
         mark, print_stage_breakdown, print_project_info,
     )
     mark("literal start")
@@ -116,9 +113,9 @@ def main() -> None:
     train_records, dev_records, test_records = load_and_cap_splits(cfg)
     print_rough_eta(len(train_records), len(dev_records), cfg)
 
-    # ── Labels & mappings ─────────────────────────────────────────────────────
-    label2id, id2label, num_labels = build_label_maps(cfg, train_records, dev_records, test_records)
-    normalizer = None   # regression-only; defined for twin-identical engine calls
+    # ── Target normalization (fit on TRAIN only) ─────────────────────────────
+    normalizer = fit_normalizer(cfg, train_records, dev_records, test_records)
+    label2id, id2label = None, None   # classification-only; defined for twin-identical engine calls
 
     # ── Run ───────────────────────────────────────────────────────────────────
     # Chunk 9: SSPX_RUN_DIR_OVERRIDE (set by `sspx run tasklist`) pins the run folder
@@ -167,7 +164,7 @@ def main() -> None:
     # ── Report ────────────────────────────────────────────────────────────────
     print_run_summary(cfg, run_name, run_dir, model_dir, phase1_best, phase2_best,
                       normalizer=normalizer)
-    plot_test_confusion(run_dir, phase2_best, label2id, cfg.label_order, show=False)
+    plot_test_scatter(run_dir, phase2_best, show=False)
     spot_check(run_dir, phase2_best, cfg.task_type)
 
     # Chunk 9: emit a result file so `sspx run tasklist` can aggregate per-row metrics.
