@@ -6,8 +6,8 @@ One job: train and evaluate a Wav2Vec2 or w2v-BERT head on one utterance-level t
 
 - **Working (this run):** `../data/processed_jsonl/<corpus>.jsonl` (or `<corpus>_annotated.jsonl` after `3_annotator`).
 - **Working (this run):** `./task_list.json` (for sweeps) or a `--target` and `--mode` from the CLI (for one-off).
-- **Reference (every run):** `./4_README.md`, `./supported_models.md`.
-- **Reference (every run):** `./utils_instance_train.py` (the engine and `TARGETS` registry).
+- **Reference (every run):** `./4_README.md`, `../sspx/engines/instance_models/supported_models.md` (moved in Chunk 14.2).
+- **Reference (every run):** `../sspx/engines/instance_models/utils_instance_train.py` (the engine and `TARGETS` registry; moved in Chunk 14.2).
 - **Reference (every run):** `./4_config.json` (layered config).
 - **Reference (every run):** `../BLUEPRINT.md` (Schema, Hard rules).
 - **Reference (every run):** `../_shared/rules.md` (config layering, GPU opt-in).

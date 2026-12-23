@@ -1,27 +1,28 @@
-"""sspx._legacy.download — sys.path shim to 1_data_prep/utils_download.py.
+"""sspx._legacy.download — thin wrapper around sspx.engines.data_prep.utils_download.
 
-version:  2026-12-22 14:05
+version:  2026-12-23 18:00
 author:   Ivan Porupski
-changed:  Chunk 6 — wires the shim. Re-exports the CLARIN + HF helpers from
-          utils_download and adds two orchestrators (download_clarin_dataset,
-          download_hf_repo) that write a JSONL log next to the artifact.
+changed:  Chunk 14.2 — resolve the utils_download module via a proper package
+          import and the dataset_registry.json via importlib.resources, after
+          the 14.2 move of 1_data_prep/utils_download.py + 10a_dataset_registry.json
+          into sspx/engines/data_prep/. The Chunk 6 sys.path shim is gone.
 """
 from __future__ import annotations
 
 import json
 import os
-import sys
 from datetime import datetime
+from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
+from sspx.engines.data_prep import utils_download as _udl
+
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-CHAPTER_DIR = REPO_ROOT / "1_data_prep"
 HF_CACHE_DIR = REPO_ROOT / "stock_models"
 LOG_FILENAME = "sspx_download.log"
 
-sys.path.insert(0, str(CHAPTER_DIR))
-import utils_download as _udl  # noqa: E402
+ENGINE_DIR = files("sspx.engines.data_prep")
 
 load_registry = _udl.load_registry
 resolve_datasets = _udl.resolve_datasets
@@ -45,7 +46,7 @@ def download_clarin_dataset(key: str, *, dry_run: bool = False, force: bool = Fa
     Returns the list of dest paths that were touched (or would be touched for dry_run).
     Writes one JSONL line per file attempt into `data/raw/<dataset>/sspx_download.log`.
     """
-    registry = load_registry(CHAPTER_DIR)
+    registry = load_registry(ENGINE_DIR)
     dataset_names = resolve_datasets([key], registry)
     touched: list[Path] = []
 

@@ -4,8 +4,8 @@ One job: turn a public Slavic speech corpus into 16 kHz mono WAV files plus a ca
 
 ## Inputs
 
-- **Working (this run):** nothing from a previous stage. External sources: CLARIN.SI handles and Hugging Face dataset IDs listed in `./10a_dataset_registry.json`.
-- **Reference (every run):** `./1_README.md`, `./utils_download.py`, `./utils_dataprep.py`, `./utils_audio_splitter.py`.
+- **Working (this run):** nothing from a previous stage. External sources: CLARIN.SI handles and Hugging Face dataset IDs listed in `../sspx/engines/data_prep/dataset_registry.json` (moved and renamed in Chunk 14.2).
+- **Reference (every run):** `./1_README.md`, `../sspx/engines/data_prep/utils_download.py`, `../sspx/engines/data_prep/utils_dataprep.py` (moved in Chunk 14.2), `./utils_audio_splitter.py` (defers to 14.4).
 - **Reference (every run):** `../BLUEPRINT.md` (Schema section: canonical JSONL row).
 - **Reference (every run):** `../_shared/rules.md` (schema versioning, streaming).
 

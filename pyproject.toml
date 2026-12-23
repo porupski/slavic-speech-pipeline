@@ -39,3 +39,9 @@ sspx = "sspx.cli:app"
 
 [tool.setuptools.packages.find]
 include = ["sspx*"]
+
+[tool.setuptools.package-data]
+"sspx.engines.env_setup" = ["*.sh", "*.yaml"]
+"sspx.engines.data_prep" = ["*.json"]
+"sspx.engines.instance_models" = ["*.md"]
+"sspx.engines.frame_models" = ["*.md"]

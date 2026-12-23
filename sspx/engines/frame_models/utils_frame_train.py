@@ -47,8 +47,7 @@ from datetime import datetime
 from pathlib import Path
 
 # ── PROJECT_ROOT + HF_HOME (must precede the transformers import) ─────────────
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "1_data_prep"))
-import utils_dataprep as udp
+from sspx.engines.data_prep import utils_dataprep as udp
 
 PROJECT_ROOT = udp.PROJECT_ROOT
 os.environ.setdefault("HF_HOME", str(PROJECT_ROOT / "stock_models"))

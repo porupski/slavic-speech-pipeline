@@ -13,7 +13,7 @@ Two source types are supported:
   ``allow_patterns``/``ignore_patterns`` so we grab audio + JSONL and skip the
   auto-generated parquet.
 
-The registry itself lives in ``10a_dataset_registry.json``.
+The registry itself lives in ``dataset_registry.json`` next to this module.
 """
 
 from __future__ import annotations
@@ -42,13 +42,18 @@ from tqdm.auto import tqdm  # noqa: E402  — text-mode via the patch above
 # Registry
 # --------------------------------------------------------------------------- #
 
-REGISTRY_FILENAME = "10a_dataset_registry.json"
+REGISTRY_FILENAME = "dataset_registry.json"
 
 
-def load_registry(chapter_dir: Path) -> dict[str, Any]:
-    """Load the JSON registry that sits next to ``10_download_data_clarin``."""
-    path = chapter_dir / REGISTRY_FILENAME
-    if not path.exists():
+def load_registry(engine_dir) -> dict[str, Any]:
+    """Load the JSON registry that sits next to this module.
+
+    ``engine_dir`` is anything that supports ``/`` and ``.open(...)`` —
+    a ``pathlib.Path`` works, and so does the ``Traversable`` returned
+    by ``importlib.resources.files("sspx.engines.data_prep")``.
+    """
+    path = engine_dir / REGISTRY_FILENAME
+    if not path.is_file():
         raise FileNotFoundError(f"registry not found: {path}")
     with path.open(encoding="utf-8") as f:
         return json.load(f)

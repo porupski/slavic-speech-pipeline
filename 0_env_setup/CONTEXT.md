@@ -4,7 +4,7 @@ One job: install the `ssp` (CPU) or `ssp-cuda` (GPU) mamba env so every downstre
 
 ## Inputs
 
-- **Working (this run):** `./ssp_cpu.yaml` or `./ssp_cuda.yaml`.
+- **Working (this run):** `../sspx/engines/env_setup/ssp_cpu.yaml` or `../sspx/engines/env_setup/ssp_cuda.yaml` (moved in Chunk 14.2).
 - **Reference (every run):** `./README.md`, `./ENV_SETUP.md`.
 - **Reference (every run):** `../BLUEPRINT.md` (Hard rules section, reserved GPU field).
 

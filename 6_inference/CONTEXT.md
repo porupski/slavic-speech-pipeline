@@ -9,7 +9,7 @@ One job: load a trained instance-level or frame-level model and emit predictions
 - **Reference (every run):** `./6_README.md`.
 - **Reference (every run):** `./6_config.json` (shared caps, run modes).
 - **Reference (every run):** `./6_tasks.json` (named task presets: model path, task name, post-processing).
-- **Reference (every run):** `./utils_instance_infer.py` or `./utils_frame_infer.py`.
+- **Reference (every run):** `../sspx/engines/inference/utils_instance_infer.py` or `../sspx/engines/inference/utils_frame_infer.py` (moved in Chunk 14.2).
 - **Reference (every run):** `./vowels_by_language.json` (frame post-processing for stress).
 - **Reference (every run):** `../BLUEPRINT.md` (Schema, Hard rules).
 

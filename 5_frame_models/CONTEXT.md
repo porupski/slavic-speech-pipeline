@@ -6,8 +6,8 @@ One job: train and evaluate a Wav2Vec2 or w2v-BERT frame head for filled-pause d
 
 - **Working (this run):** `../data/processed_jsonl/<corpus>_frames.jsonl` (built in `3_annotator` by `35_fp_events_to_frames.py` or by `34_stress_tg_to_jsonl.py`).
 - **Working (this run):** `./task_list.json` (for sweeps) or `--target` and `--mode` from the CLI (for one-off).
-- **Reference (every run):** `./5_README.md`, `./supported_models.md`.
-- **Reference (every run):** `./utils_frame_train.py` (the engine and `TARGETS` registry; targets include `parlaspeech_fp_frames`, `parlaspeech_hr_fp_type_frames`, `parlaspeech_hr_fp_phone_frames`, `parlaspeech_primary_stress_frames`, `si_primary_stress_frames`).
+- **Reference (every run):** `./5_README.md`, `../sspx/engines/frame_models/supported_models.md` (moved in Chunk 14.2).
+- **Reference (every run):** `../sspx/engines/frame_models/utils_frame_train.py` (the engine and `TARGETS` registry; moved in Chunk 14.2; targets include `parlaspeech_fp_frames`, `parlaspeech_hr_fp_type_frames`, `parlaspeech_hr_fp_phone_frames`, `parlaspeech_primary_stress_frames`, `si_primary_stress_frames`).
 - **Reference (every run):** `./5_config.json` (layered config; frame-specific knobs `head_dropout`, `split_long_instead_of_drop`, `max_audio_seconds`).
 - **Reference (every run):** `../BLUEPRINT.md` (Schema, Hard rules).
 - **Reference (every run):** `../_shared/rules.md` (FP ranking metric: `f1_nobkg × f1_pos × acc_pos`; never train `fp_phone` on the LDA bootstrap JSONL).
