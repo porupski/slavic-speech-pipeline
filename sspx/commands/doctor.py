@@ -1,9 +1,10 @@
 """sspx doctor — health check the environment.
 
-version:  2026-12-22 13:35
+version:  2026-12-23 15:55
 author:   Ivan Porupski
-changed:  Chunk 5b — add script-header; add torch build, GPU count (via nvidia-smi),
-          disk space, broaden env check to accept ssp or ssp-cuda.
+changed:  Chunk 14.1 — add _check_engines_tree. Imports each sspx.engines
+          sub-package (env_setup, data_prep, instance_models, frame_models,
+          inference) to prove the Chunk-14 extract target tree is reachable.
 
 Runs ten checks and prints one line per check. Exits 0 if all pass, 1 if any
 fail. The pointer convention for ${PACK_PATH} / ${ICM_REF} lives in
@@ -24,6 +25,9 @@ SSP_ENVS = ("ssp", "ssp-cuda")
 PATHS_FILE = REPO_ROOT / ".local" / "paths.md"
 WRITABLE_DIRS = ("data", "runs", "models", "stock_models")
 DISK_MIN_GB = 20
+ENGINE_SUBPKGS = (
+    "env_setup", "data_prep", "instance_models", "frame_models", "inference",
+)
 
 
 def _emit(ok: bool, msg: str, fix: str | None = None) -> bool:
@@ -213,6 +217,23 @@ def _check_symlinks() -> bool:
     )
 
 
+def _check_engines_tree() -> bool:
+    import importlib
+    missing: list[str] = []
+    for sub in ENGINE_SUBPKGS:
+        try:
+            importlib.import_module(f"sspx.engines.{sub}")
+        except ImportError:
+            missing.append(sub)
+    if not missing:
+        return _emit(True, f"sspx.engines tree importable ({', '.join(ENGINE_SUBPKGS)})")
+    return _emit(
+        False,
+        f"sspx.engines sub-packages missing: {', '.join(missing)}",
+        "reinstall sspx (pip install -e .)  # engines scaffold landed in Chunk 14.1",
+    )
+
+
 def doctor() -> None:
     """Health check the slavic-speech-pipeline environment."""
     checks = (
@@ -225,6 +246,7 @@ def doctor() -> None:
         _check_disk,
         _check_links,
         _check_symlinks,
+        _check_engines_tree,
     )
     results = [check() for check in checks]
     passed = sum(1 for r in results if r)
