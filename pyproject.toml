@@ -4,12 +4,35 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sspx"
-version = "0.0.1"
-description = "slavic-speech-pipeline command-line interface"
+version = "0.1.0"
+description = "Command-line interface for the slavic-speech-pipeline: train, run, and infer speech models on Slavic corpora."
+readme = "README.md"
 requires-python = ">=3.10"
-dependencies = [
-  "typer>=0.12",
+license = {file = "LICENSE"}
+authors = [
+    {name = "Ivan Porupski", institute = "Jožef Stefan Institute, Slovenia", email = "ivan.porupski@ijs.si"},
 ]
+keywords = ["speech", "wav2vec2", "slavic", "parlaspeech", "croatian", "serbian", "slovene", "czech", "polish", "cli"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Multimedia :: Sound/Audio :: Speech",
+]
+dependencies = [
+    "typer>=0.12",
+]
+
+[project.urls]
+Homepage = "https://github.com/porupski/slavic-speech-pipeline"
+Repository = "https://github.com/porupski/slavic-speech-pipeline"
+Issues = "https://github.com/porupski/slavic-speech-pipeline/issues"
 
 [project.scripts]
 sspx = "sspx.cli:app"
