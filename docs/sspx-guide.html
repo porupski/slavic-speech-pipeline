@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>sspx — CLI reference · slavic-speech-pipeline</title>
+  <link rel="icon" type="image/png" href="img/ssp_logo_v0.png">
+  <link rel="stylesheet" href="styles.css?v=2">
+</head>
+<body>
+  <nav class="top">
+  <a class="brand" href="index.html">
+    <img class="brand-logo" src="img/ssp_logo_v0.png" alt="">
+    slavic-speech-pipeline
+  </a>
+  <ul>
+    <li><a href="index.html">Home</a></li>
+    <li><a href="#overview">Overview</a></li>
+    <li><a href="#env">env</a></li>
+    <li><a href="#download">download</a></li>
+    <li><a href="#prep">prep</a></li>
+    <li><a href="#train">train</a></li>
+    <li><a href="#run">run</a></li>
+    <li><a href="#list">list</a></li>
+    <li><a href="#infer">infer</a></li>
+    <li><a href="#new">new</a></li>
+    <li><a href="#version">version</a></li>
+    <li><a href="#doctor">doctor</a></li>
+    <li><a href="ssp-guide.html">Legacy guide</a></li>
+    <li>
+      <a class="github-nav"
+         href="https://github.com/porupski/slavic-speech-pipeline"
+         target="_blank" rel="noopener"
+         title="View on GitHub" aria-label="GitHub repository">
+        <svg class="github-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/>
+        </svg>
+      </a>
+    </li>
+  </ul>
+  <button class="theme-toggle" onclick="toggleTheme()" aria-label="Toggle light/dark theme">
+    <svg class="theme-icon sun" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+      <circle cx="12" cy="12" r="4.5"/>
+      <g stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none">
+        <line x1="12" y1="2"  x2="12" y2="4.5"/>
+        <line x1="12" y1="19.5" x2="12" y2="22"/>
+        <line x1="2"  y1="12" x2="4.5" y2="12"/>
+        <line x1="19.5" y1="12" x2="22" y2="12"/>
+        <line x1="4.9" y1="4.9" x2="6.6" y2="6.6"/>
+        <line x1="17.4" y1="17.4" x2="19.1" y2="19.1"/>
+        <line x1="4.9" y1="19.1" x2="6.6" y2="17.4"/>
+        <line x1="17.4" y1="6.6" x2="19.1" y2="4.9"/>
+      </g>
+    </svg>
+    <svg class="theme-icon moon" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+      <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>
+    </svg>
+    <span class="theme-thumb"></span>
+  </button>
+</nav>
+
+  <main>
+    <section id="overview">
+      <div class="hero">
+        <img class="hero-logo" src="img/ssp_logo_v0.png" alt="sspx logo">
+        <h1>sspx — CLI reference
+          <span class="subtitle">ten verbs that drive the slavic-speech-pipeline</span>
+        </h1>
+      </div>
+      <div class="pitch">
+        <code>sspx</code> is the one entry point. Install with
+        <code>pip install -e .</code> from a clone, then every chapter runs
+        through one of the ten verbs below. <code>sspx &lt;verb&gt; --help</code>
+        prints the same information locally. For the long-form architecture
+        tour, see the <a href="ssp-guide.html">chapter-by-chapter legacy guide</a>.
+      </div>
+      <div class="pitch">
+        <strong>Install.</strong>
+        <pre><code>git clone https://github.com/porupski/slavic-speech-pipeline.git
+cd slavic-speech-pipeline
+mamba env create -f 0_env_setup/ssp_cuda.yaml   # or ssp_cpu.yaml
+mamba activate ssp
+pip install -e .</code></pre>
+        <strong>Smoke test.</strong>
+        <pre><code>sspx doctor
+sspx train instance --mode test --gpu 1 --target hr_bench_v1_gender</code></pre>
+      </div>
+    </section>
+
+    <section id="env">
+      <h2>sspx env</h2>
+      <p>Prints resolved paths and env state. No side effects.</p>
+      <pre><code>$ sspx env --help
+Usage: sspx env [OPTIONS]
+
+  Print resolved paths and env state.
+
+Options:
+  --help  Show this message and exit.</code></pre>
+      <h3>Example</h3>
+      <pre><code>$ sspx env
+python         /cache/ivanp/micromamba/envs/ssp/bin/python3.11
+REPO_ROOT      /cache/ivanp/projects/slavic-speech-pipeline
+data           /cache/ivanp/projects/slavic-speech-pipeline/data  [exists]
+runs           /cache/ivanp/projects/slavic-speech-pipeline/runs  [exists]
+...</code></pre>
+    </section>
+
+    <section id="download">
+      <h2>sspx download</h2>
+      <p>Fetches a corpus from CLARIN or a model/dataset from Hugging Face.</p>
+      <pre><code>$ sspx download --help
+Usage: sspx download [OPTIONS] COMMAND [ARGS]...
+
+Commands:
+  clarin  Fetch a CLARIN corpus into data/raw/&lt;key&gt;/.
+  hf      Fetch a HF snapshot into the project's shared HF cache.</code></pre>
+      <h3>Examples</h3>
+      <pre><code># Pull one corpus from CLARIN
+sspx download clarin parlaspeech_hr_v4
+
+# Pull a model snapshot from HF
+sspx download hf facebook/wav2vec2-base</code></pre>
+      <details>
+        <summary>Legacy manual recipe</summary>
+        <pre><code>cd 1_data_prep
+python 11_download_corpus.py --dataset parlaspeech_hr_v4</code></pre>
+      </details>
+    </section>
+
+    <section id="prep">
+      <h2>sspx prep</h2>
+      <p>Preps a downloaded corpus to canonical JSONL + 16 kHz mono WAV.</p>
+      <pre><code>$ sspx prep --help
+Usage: sspx prep [OPTIONS] COMMAND [ARGS]...
+
+Commands:
+  dataset  Prep one dataset by key.</code></pre>
+      <h3>Example</h3>
+      <pre><code>sspx prep dataset parlaspeech_hr_v4</code></pre>
+      <details>
+        <summary>Legacy manual recipe</summary>
+        <pre><code>cd 1_data_prep
+python 12_dataprep.py --dataset parlaspeech_hr_v4</code></pre>
+      </details>
+    </section>
+
+    <section id="train">
+      <h2>sspx train</h2>
+      <p>Trains one instance-level or frame-level model.</p>
+      <pre><code>$ sspx train --help
+Usage: sspx train [OPTIONS] COMMAND [ARGS]...
+
+Commands:
+  instance  Train one instance-level model (classification or regression).
+  frame     Train one frame-level model (classification only in Chunk 8).</code></pre>
+      <h3>instance — examples</h3>
+      <pre><code># Smoke (gender, binary, ~15 s on an A100)
+sspx train instance --mode test --gpu 1 --target hr_bench_v1_gender
+
+# Full run
+sspx train instance --mode full --gpu 1 --target hr_bench_v3_age</code></pre>
+      <details>
+        <summary>Legacy manual recipe</summary>
+        <pre><code>cd 4_instance_models
+python run_41_classification.py --mode test --use_gpu --target hr_bench_v1_gender</code></pre>
+      </details>
+      <h3>frame — examples</h3>
+      <pre><code># HR filled-pause phone (fast smoke)
+sspx train frame --mode test --gpu 1 --target parlaspeech_hr_fp_phone_frames
+
+# Full primary-stress on Slovenian
+sspx train frame --mode full --gpu 1 --target si_primary_stress_frames</code></pre>
+      <details>
+        <summary>Legacy manual recipe</summary>
+        <pre><code>cd 5_frame_models
+python run_51_classification.py --mode test --use_gpu --target parlaspeech_hr_fp_phone_frames</code></pre>
+      </details>
+    </section>
+
+    <section id="run">
+      <h2>sspx run</h2>
+      <p>Sweeps a tasklist through the training runners. Writes a summary
+      CSV + PNG after every row. Resume-safe via <code>.done_row_&lt;label&gt;</code>
+      sentinels.</p>
+      <pre><code>$ sspx run tasklist --help
+Usage: sspx run tasklist [OPTIONS] [PATH]
+
+  Run a tasklist end to end. Writes task_list_summary.csv after every row.
+
+Arguments:
+  [PATH]  Path to tasklist JSON. Default: ./task_list.json in the current folder.
+
+Options:
+  --dry-run              Print the planned tasks + exit.
+  --limit INTEGER        Run only the first N tasks (smoke test).
+  --gpu INTEGER          Arm physical GPU N. Omit = CPU.
+  -m, --mode TEXT        test | demo | full. Overrides each row's run_mode.
+  --engine TEXT          instance | frame. Default: auto-detect from cwd.
+  --list-dir TEXT        Reuse a prior list-root name (resumes the sweep).</code></pre>
+      <h3>Examples</h3>
+      <pre><code># Dry-run to see what would execute
+sspx run tasklist 4_instance_models/task_list_SMOKE.json \
+    --engine instance --mode test --gpu 1 --dry-run
+
+# Run the SMOKE sweep
+sspx run tasklist 4_instance_models/task_list_SMOKE.json \
+    --engine instance --mode test --gpu 1
+
+# Resume an interrupted sweep: finished rows SKIP, unfinished rows re-run
+sspx run tasklist 4_instance_models/task_list_SMOKE.json \
+    --engine instance --mode test --gpu 1 \
+    --list-dir 2026-12-23_105135_task_list</code></pre>
+      <details>
+        <summary>Legacy manual recipe</summary>
+        <pre><code>cd 4_instance_models
+python 43_run_task_list.py --task-list task_list_SMOKE.json --mode test --use_gpu</code></pre>
+      </details>
+    </section>
+
+    <section id="list">
+      <h2>sspx list</h2>
+      <p>Enumerates known targets, tasklists, or recent runs.</p>
+      <pre><code>$ sspx list --help
+Usage: sspx list [OPTIONS] COMMAND [ARGS]...
+
+Commands:
+  targets    Print every known training target, grouped by instance vs frame.
+  tasklists  Print every task_list*.json found in the standard locations.
+  runs       Print the N most recent run folders under runs/.</code></pre>
+      <h3>Examples</h3>
+      <pre><code>sspx list targets
+sspx list tasklists
+sspx list runs --n 10</code></pre>
+    </section>
+
+    <section id="infer">
+      <h2>sspx infer</h2>
+      <p>Runs one inference job on a folder of audio. Reads tasks from
+      <code>6_tasks.json</code>.</p>
+      <pre><code>$ sspx infer --help
+Usage: sspx infer [OPTIONS]
+
+Options:
+  -t, --task TEXT        Task preset in 6_tasks.json (fp, primary_stress). Required.
+  -m, --mode TEXT        test | demo | full. Overrides run_mode in 6_config.json.
+  --gpu INTEGER          Arm physical GPU N. Omit = CPU.
+  -a, --audio TEXT       Override 6_config.json audio_dir.
+  --model-name TEXT      Override the task's model_name.
+  -r, --run-name TEXT    Pin the run folder name.
+  --session TEXT         Session folder under runs/inference_frame/.</code></pre>
+      <h3>Example</h3>
+      <pre><code>sspx infer --task fp --mode test --gpu 1
+# writes runs/test/&lt;ts&gt;_inference_input_.../inference.jsonl + TextGrids + examples.png</code></pre>
+      <details>
+        <summary>Legacy manual recipe</summary>
+        <pre><code>cd 6_inference
+python run_63_frame_classification_inference.py --task fp --mode test --use_gpu</code></pre>
+      </details>
+    </section>
+
+    <section id="new">
+      <h2>sspx new</h2>
+      <p>Scaffold a new tasklist / config / dataset. Scope TBD — currently a
+      stub that exits with code 2. Lands in a later chunk.</p>
+      <pre><code>$ sspx new tasklist
+sspx new: stub. Scope deferred.</code></pre>
+    </section>
+
+    <section id="version">
+      <h2>sspx version</h2>
+      <p>Prints the installed sspx version.</p>
+      <pre><code>$ sspx version
+0.1.0</code></pre>
+    </section>
+
+    <section id="doctor">
+      <h2>sspx doctor</h2>
+      <p>Health-checks the environment: python env, CUDA state, writable
+      directories, free disk, and the two cross-link validators.</p>
+      <pre><code>$ sspx doctor --help
+Usage: sspx doctor [OPTIONS]
+
+  Health check the slavic-speech-pipeline environment.</code></pre>
+      <h3>Example — clean machine</h3>
+      <pre><code>$ sspx doctor
+PASS ssp env active
+PASS CUDA_VISIBLE_DEVICES unset
+PASS data/ exists and writable
+...
+FAIL .local/paths.md missing
+     fix: cp .local/paths.md.example .local/paths.md && edit it
+...
+doctor: 7/9 checks passed</code></pre>
+      <p>Two FAILs are safe to ignore on a first-time clone:
+      <code>.local/paths.md</code> (gitignored, one-time machine setup) and
+      <code>_tools/links.py</code> finding an internal dead link. The core
+      training/inference paths do not need either.</p>
+    </section>
+
+  </main>
+
+  <footer>
+    <p>MIT License · <a href="https://porupski.github.io/cv/">Ivan Porupski</a> · <a href="https://www.ijs.si/">Jožef Stefan Institute</a> - E8 Knowledge Technologies</p>
+  </footer>
+
+  <script>
+    const KEY = 'ssp-theme';
+    function applyTheme(t) { document.documentElement.setAttribute('data-theme', t); }
+    function toggleTheme() {
+      const now = document.documentElement.getAttribute('data-theme') || 'light';
+      const next = (now === 'light') ? 'dark' : 'light';
+      try { localStorage.setItem(KEY, next); } catch (_) {}
+      applyTheme(next);
+    }
+    (function init() {
+      let saved = null;
+      try { saved = localStorage.getItem(KEY); } catch (_) {}
+      applyTheme(saved || 'dark');
+    })();
+
+    /* scrollspy — highlight the nav entry for the visible section */
+    (function scrollspy() {
+      const sections = document.querySelectorAll('main > section[id]');
+      if (!sections.length) return;
+      const links = new Map();
+      sections.forEach(s => {
+        const link = document.querySelector(`nav.top a[href="#${s.id}"]`);
+        if (link) links.set(s.id, link);
+      });
+      let activeId = null;
+      function setActive(id) {
+        if (id === activeId) return;
+        activeId = id;
+        links.forEach(a => a.classList.remove('active'));
+        const link = links.get(id);
+        if (link) link.classList.add('active');
+      }
+      const obs = new IntersectionObserver((entries) => {
+        let best = null;
+        entries.forEach(e => {
+          if (!e.isIntersecting) return;
+          if (!best || e.boundingClientRect.top < best.boundingClientRect.top) best = e;
+        });
+        if (best) setActive(best.target.id);
+      }, { rootMargin: '-80px 0px -55% 0px', threshold: [0, 0.2] });
+      sections.forEach(s => obs.observe(s));
+    })();
+  </script>
+</body>
+</html>
