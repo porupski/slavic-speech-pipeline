@@ -130,6 +130,12 @@ def main() -> None:
         run_name = run_dir.name
     else:
         run_dir, model_dir, run_name = make_run_dirs(cfg, train_records, normalizer=normalizer)
+
+    # Chunk 12: per-run reproducibility snapshots. Called once per run_dir,
+    # regardless of how it was created (tasklist override OR make_run_dirs).
+    from sspx._legacy.snapshots import write_run_snapshots
+    write_run_snapshots(run_dir, cfg, raw_config=raw_config)
+
     feature_extractor = load_feature_extractor(cfg)
 
     mark("model prep")

@@ -1671,6 +1671,11 @@ def run_phase(*, phase_name: str, train_records: list[dict], eval_records: list[
         shutil.rmtree(phase_dir / "trainer_tmp", ignore_errors=True)
         release_gpu(verbose=True)
 
+    # Chunk 12: mark phase completion. Missing sentinel = "re-run me" signal
+    # for sspx run tasklist's skip semantics.
+    from sspx._legacy.snapshots import write_done_sentinel
+    write_done_sentinel(run_dir, phase_name)
+
     return epoch_results, best
 
 # ═══════════════════════════════════════════════════════════════════════════════

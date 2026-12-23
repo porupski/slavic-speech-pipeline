@@ -1795,6 +1795,11 @@ def run_phase(*, phase_name: str, train_records: list[dict], eval_records: list[
     del trainer, model
     release_gpu(verbose=True)
 
+    # Chunk 12: mark phase completion. Missing sentinel = "re-run me" signal
+    # for sspx run tasklist's skip semantics.
+    from sspx._legacy.snapshots import write_done_sentinel
+    write_done_sentinel(run_dir, phase_name)
+
     return callback.epoch_results, best
 
 

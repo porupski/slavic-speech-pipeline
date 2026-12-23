@@ -641,6 +641,13 @@ def run_inference(cfg: Config, run_name: str | None = None) -> dict:
     else:
         run_dir = udp.from_project_relative(cfg.runs_dir) / BUCKET / session / run_name
     run_dir.mkdir(parents=True, exist_ok=True)
+
+    # Chunk 12: per-run reproducibility snapshots. config_snapshot.json re-reads
+    # 6_config.json via config_path; load_config does not return the raw dict.
+    from sspx._legacy.snapshots import write_run_snapshots
+    _cfg_path = Path(__file__).resolve().parent / "6_config.json"
+    write_run_snapshots(run_dir, cfg, config_path=_cfg_path)
+
     out_jsonl = run_dir / "inference.jsonl"
     tg_dir = run_dir / "textgrids"
     if cfg.write_textgrids:
@@ -677,6 +684,10 @@ def run_inference(cfg: Config, run_name: str | None = None) -> dict:
 
     if not todo:
         print("nothing to do.")
+        # Chunk 12: still mark inference complete — a zero-file pass is a
+        # legitimate finished run and should skip on re-run.
+        from sspx._legacy.snapshots import write_done_sentinel
+        write_done_sentinel(run_dir, "inference", started_at=t0)
         return {"run_dir": run_dir, "out_jsonl": out_jsonl,
                 "processed": 0, "total_events": 0, "total_event_time": 0.0}
 
@@ -781,6 +792,10 @@ def run_inference(cfg: Config, run_name: str | None = None) -> dict:
     summary = "\n".join(summary_lines)
     print("\n" + summary)
     (run_dir / "run_summary.txt").write_text(summary + "\n")
+
+    # Chunk 12: mark inference complete. Missing sentinel = "re-run me" signal.
+    from sspx._legacy.snapshots import write_done_sentinel
+    write_done_sentinel(run_dir, "inference", started_at=t0)
 
     return {
         "run_dir": run_dir,
