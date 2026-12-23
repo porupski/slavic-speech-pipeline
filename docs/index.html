@@ -19,6 +19,7 @@
     <li><a href="#pipeline">Pipeline</a></li>
     <li><a href="#showcase">Results</a></li>
     <li><a href="#get-started">Get Started</a></li>
+    <li><a href="sspx-guide.html">CLI</a></li>
     <li><a href="#chapters">Chapters</a></li>
     <li><a href="#research">Research</a></li>
     <li><a href="#citation">Cite</a></li>
@@ -77,6 +78,12 @@
         audio to a working model: download a corpus, look into it, train on it, and
         run the trained model on new recordings. One shared code base, numbered
         chapters, one task string to pick what the model should learn.
+      </div>
+      <div class="pitch">
+        As of <strong>v0.1.0</strong>, the whole pipeline drives through one CLI:
+        <code>sspx</code>. Ten verbs — <code>env · download · prep · train · run ·
+        list · infer · new · version · doctor</code> — wrap the chapter engines.
+        See the <a href="sspx-guide.html">CLI reference</a> for the full per-verb tour.
       </div>
     </section>
 
@@ -231,8 +238,19 @@
             <span class="audience-label">Intermediate</span>
           </summary>
           <div class="audience-body">
-            <p class="card-first-links"><a href="ssp-guide.html">Under the Hood guide</a> · <a href="https://github.com/porupski/slavic-speech-pipeline" target="_blank" rel="noopener">GitHub repo</a></p>
-            <p>Walk the notebooks step by step. Understand how the pipeline works, edit the config, and set up your own task list with models from the ParlaSpeech benchmark or ParlaSpeech v4.</p>
+            <p class="card-first-links"><a href="sspx-guide.html">sspx CLI reference</a> · <a href="ssp-guide.html">Legacy chapter guide</a> · <a href="https://github.com/porupski/slavic-speech-pipeline" target="_blank" rel="noopener">GitHub repo</a></p>
+            <p><strong>CLI path (recommended, v0.1.0+).</strong> Clone the repo and install the <code>sspx</code> CLI in editable mode. Five minutes to a test-mode training run:</p>
+            <pre><code>git clone https://github.com/porupski/slavic-speech-pipeline.git
+cd slavic-speech-pipeline
+mamba env create -f 0_env_setup/ssp_cuda.yaml
+mamba activate ssp
+pip install -e .
+sspx doctor
+sspx train instance --mode test --gpu 1 --target hr_bench_v1_gender</code></pre>
+            <p>Confusion matrix + sentinels land in <code>runs/test/&lt;ts&gt;_.../</code>. See the <a href="sspx-guide.html">CLI reference</a> for every verb.</p>
+            <details>
+              <summary>Legacy notebook path (chapter-by-chapter)</summary>
+              <p>Walk the notebooks step by step. Same engines, just no CLI wrapper. The sspx CLI calls the same underlying code.</p>
             <ul class="file-list">
               <li><span class="ch-label">Ch 0</span> <code>0_env_setup/</code> — environment setup, start here</li>
               <li><span class="ch-label">Ch 1</span>
@@ -252,6 +270,7 @@
               <li><span class="ch-label">Ch 5</span> <code>5_frame_models/51_train_frame_classification.ipynb</code></li>
               <li><span class="ch-label">Ch 6</span> WIP</li>
             </ul>
+            </details>
           </div>
         </details>
 

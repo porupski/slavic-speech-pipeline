@@ -8,7 +8,7 @@ One job: install the `ssp` (CPU) or `ssp-cuda` (GPU) mamba env so every downstre
 - **Reference (every run):** `./README.md`, `./ENV_SETUP.md`.
 - **Reference (every run):** `../BLUEPRINT.md` (Hard rules section, reserved GPU field).
 
-Do NOT load: `./backups/` (archived env specs, kept for provenance only).
+Do NOT load archived env specs under a gitignored `backups/` scratch folder (local to the Lenovo; not present in fresh clones).
 
 ## Process
 

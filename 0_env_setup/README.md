@@ -22,6 +22,20 @@ mamba activate ssp-cuda
 
 Add `--force` to either script to remove and recreate an existing env.
 
+## Install the sspx CLI
+
+With the env active, install the `sspx` CLI in editable mode from the
+repo root. One line, re-runnable:
+
+```bash
+cd ..            # back to repo root
+pip install -e .
+sspx version     # expect: 0.1.0 (plus a short git SHA from a checkout)
+```
+
+`sspx --help` lists the ten verbs. Full per-verb reference in
+[docs/sspx-guide.html](../docs/sspx-guide.html).
+
 ## Prerequisites
 
 `mamba` on PATH. The recommended tool is **Miniforge**, which bundles
