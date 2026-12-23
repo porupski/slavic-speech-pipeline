@@ -1,10 +1,11 @@
 """sspx doctor — health check the environment.
 
-version:  2026-12-23 15:55
+version:  2026-12-23 16:20
 author:   Ivan Porupski
-changed:  Chunk 14.1 — add _check_engines_tree. Imports each sspx.engines
-          sub-package (env_setup, data_prep, instance_models, frame_models,
-          inference) to prove the Chunk-14 extract target tree is reachable.
+changed:  Chunk 14.1 polish — add TOOL_TIMEOUT_S (120 s) to _run_tool so
+          _check_links and _check_symlinks cannot hang indefinitely on a
+          large data/ tree. Previous build hung after the links check on
+          gpu2 and never ran _check_engines_tree.
 
 Runs ten checks and prints one line per check. Exits 0 if all pass, 1 if any
 fail. The pointer convention for ${PACK_PATH} / ${ICM_REF} lives in
@@ -28,6 +29,7 @@ DISK_MIN_GB = 20
 ENGINE_SUBPKGS = (
     "env_setup", "data_prep", "instance_models", "frame_models", "inference",
 )
+TOOL_TIMEOUT_S = 120
 
 
 def _emit(ok: bool, msg: str, fix: str | None = None) -> bool:
@@ -183,12 +185,16 @@ def _run_tool(script: str) -> tuple[bool, str]:
     path = REPO_ROOT / "_tools" / script
     if not path.exists():
         return False, f"_tools/{script} not found"
-    result = subprocess.run(
-        [sys.executable, str(path)],
-        cwd=REPO_ROOT,
-        capture_output=True,
-        text=True,
-    )
+    try:
+        result = subprocess.run(
+            [sys.executable, str(path)],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            timeout=TOOL_TIMEOUT_S,
+        )
+    except subprocess.TimeoutExpired:
+        return False, f"timed out after {TOOL_TIMEOUT_S}s"
     stdout = (result.stdout or "").strip().splitlines()
     tail = stdout[-1] if stdout else ((result.stderr or "").strip().splitlines()[-1:] or [""])[0]
     tail_line = tail if isinstance(tail, str) else ""
