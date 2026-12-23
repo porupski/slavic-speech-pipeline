@@ -13,16 +13,16 @@ import json
 import os
 import subprocess
 import sys
+from importlib.resources import files
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-CHAPTER_DIR = REPO_ROOT / "6_inference"
-TASKS_JSON = CHAPTER_DIR / "6_tasks.json"
-CONFIG_JSON = CHAPTER_DIR / "6_config.json"
+ENGINE_PKG = files("sspx.engines.inference")
+TASKS_JSON = ENGINE_PKG / "tasks.json"
+CONFIG_JSON = ENGINE_PKG / "config.json"
 
 RUNNERS: dict[str, Path] = {
-    # Chunk 11.1 (2026-12-23): point at .legacy.py — see sspx/_legacy/instance.py for rationale.
-    "frame_classification": CHAPTER_DIR / "run_63_frame_classification_inference.legacy.py",
+    "frame_classification": Path(str(ENGINE_PKG / "run_frame_classification.py")),
 }
 
 _WIP_POINTER = {
@@ -45,7 +45,8 @@ _WIP_POINTER = {
 
 
 def _load_tasks() -> dict:
-    if not TASKS_JSON.exists():
+    # TASKS_JSON is importlib.resources Traversable, not pathlib.Path — use is_file().
+    if not TASKS_JSON.is_file():
         raise FileNotFoundError(f"tasks file not found: {TASKS_JSON}")
     return json.loads(TASKS_JSON.read_text())
 

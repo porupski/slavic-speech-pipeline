@@ -13,14 +13,14 @@ import json
 import os
 import subprocess
 import sys
+from importlib.resources import files
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-CHAPTER_DIR = REPO_ROOT / "5_frame_models"
+ENGINE_PKG = files("sspx.engines.frame_models")
 
 RUNNERS: dict[str, Path] = {
-    # Chunk 11.1 (2026-12-23): point at .legacy.py — see sspx/_legacy/instance.py for rationale.
-    "classification": CHAPTER_DIR / "run_51_classification.legacy.py",
+    "classification": Path(str(ENGINE_PKG / "run_classification.py")),
 }
 
 

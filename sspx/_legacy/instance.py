@@ -14,19 +14,15 @@ import json
 import os
 import subprocess
 import sys
+from importlib.resources import files
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-CHAPTER_DIR = REPO_ROOT / "4_instance_models"
+ENGINE_PKG = files("sspx.engines.instance_models")
 
 RUNNERS: dict[str, Path] = {
-    # Chunk 11.1 (2026-12-23): point at .legacy.py because run_41/42_*.py are now deprecation
-    # shims that forward BACK to sspx (= infinite loop). The .legacy.py siblings are the
-    # authoritative engines. The V2 spec's "untouched reference" framing of .legacy.py was
-    # architecturally incomplete — sspx itself must dispatch into a real engine, and after
-    # chunk 11 the engines only exist here.
-    "classification": CHAPTER_DIR / "run_41_classification.legacy.py",
-    "regression":     CHAPTER_DIR / "run_42_regression.legacy.py",
+    "classification": Path(str(ENGINE_PKG / "run_classification.py")),
+    "regression":     Path(str(ENGINE_PKG / "run_regression.py")),
 }
 
 
