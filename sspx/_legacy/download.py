@@ -17,8 +17,9 @@ from pathlib import Path
 from typing import Any
 
 from sspx.engines.data_prep import utils_download as _udl
+from sspx._legacy.paths import resolve_repo_root
 
-REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+REPO_ROOT = resolve_repo_root()
 HF_CACHE_DIR = REPO_ROOT / "stock_models"
 LOG_FILENAME = "sspx_download.log"
 

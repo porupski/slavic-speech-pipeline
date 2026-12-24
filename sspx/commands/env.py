@@ -1,8 +1,11 @@
 """sspx env — print resolved paths and env state.
 
-version:  2026-12-22 13:35
+version:  2026-12-24
 author:   Ivan Porupski
-changed:  Chunk 5b — add env command. Full config.py-driven printout defers to Chunk 8.
+changed:  Chunk 14.5 — swap REPO_ROOT to resolve_repo_root() (wheel install
+          works); print the resolved run root and its source so a user sees
+          whether SSPX_RUN_ROOT is active.
+          Chunk 5b — add env command. Full config.py-driven printout defers to Chunk 8.
 """
 from __future__ import annotations
 
@@ -12,7 +15,9 @@ from pathlib import Path
 
 import typer
 
-REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+from sspx._legacy.paths import resolve_repo_root, resolve_run_root, run_root_source
+
+REPO_ROOT = resolve_repo_root()
 PATHS_FILE = REPO_ROOT / ".local" / "paths.md"
 REPO_DIRS = ("data", "runs", "models", "stock_models")
 
@@ -42,4 +47,6 @@ def env() -> None:
         path = REPO_ROOT / name
         mark = "exists" if path.is_dir() else "MISSING"
         typer.echo(f"{name:<15}{path}  [{mark}]")
+    run_root = resolve_run_root()
+    typer.echo(f"run_root       {run_root}  (source: {run_root_source()})")
     typer.echo(f"CUDA_VISIBLE_DEVICES  {'(unset)' if cvd is None else repr(cvd)}")

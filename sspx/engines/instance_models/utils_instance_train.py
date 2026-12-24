@@ -1854,11 +1854,15 @@ def make_run_dirs(cfg: Config, train_records: list[dict],
     run_name = f"{ts}_{dataset_name}_{m_tag}_{cfg.label_key}_{cfg.task_type}"
     session = cfg.session or dataset_name
 
+    # Chunk 14.5: SSPX_RUN_ROOT overrides cfg.runs_dir for a wheel install
+    # (no REPO_ROOT). Models_dir stays repo-relative per plan §5 scope.
+    _run_env = os.environ.get("SSPX_RUN_ROOT")
+    _runs_base = Path(_run_env).expanduser().resolve() if _run_env else udp.from_project_relative(cfg.runs_dir)
     if cfg.run_mode in ("test", "demo"):
         # Chunk 11.2 throwaway: flat under cfg.runs_dir (default runs/<mode>/),
         # nuke tree first so only one throwaway run exists at a time per mode.
         # Config layering sets runs_dir/models_dir to runs/<mode>/ + models/<mode>/.
-        run_root   = udp.from_project_relative(cfg.runs_dir)
+        run_root   = _runs_base
         model_root = udp.from_project_relative(cfg.models_dir)
         if run_root.exists():
             shutil.rmtree(run_root)
@@ -1867,7 +1871,7 @@ def make_run_dirs(cfg: Config, train_records: list[dict],
         run_dir   = run_root / run_name
         model_dir = model_root / run_name
     else:
-        run_dir   = udp.from_project_relative(cfg.runs_dir)   / BUCKET / session / run_name
+        run_dir   = _runs_base / BUCKET / session / run_name
         model_dir = udp.from_project_relative(cfg.models_dir) / BUCKET / session / run_name
     run_dir.mkdir(parents=True, exist_ok=True)
     model_dir.mkdir(parents=True, exist_ok=True)

@@ -103,7 +103,20 @@ python         /cache/ivanp/micromamba/envs/ssp/bin/python3.11
 REPO_ROOT      /cache/ivanp/projects/slavic-speech-pipeline
 data           /cache/ivanp/projects/slavic-speech-pipeline/data  [exists]
 runs           /cache/ivanp/projects/slavic-speech-pipeline/runs  [exists]
+run_root       /cache/ivanp/projects/slavic-speech-pipeline/runs  (source: repo-root)
 ...</code></pre>
+      <h3>Environment variables</h3>
+      <p><code>SSPX_RUN_ROOT</code> overrides where every <code>sspx</code> verb writes
+      <code>runs/</code>. Default (unset): <code>&lt;repo&gt;/runs/</code> in a repo clone,
+      <code>&lt;cwd&gt;/runs/</code> under a wheel install. Example:</p>
+      <pre><code>SSPX_RUN_ROOT=/scratch/sspx_runs sspx train instance --mode test --gpu 1 \
+    --target hr_bench_v1_gender
+# runs land under /scratch/sspx_runs/train_instance/<session>/...</code></pre>
+      <p>Models still land under <code>&lt;repo-or-cwd&gt;/models/</code>. Keep
+      <code>SSPX_RUN_ROOT</code> as a subpath of the repo root if you rely on the
+      engine's relative-path print lines (an outside-repo override crashes
+      those <code>print()</code> statements — a known limitation flagged for a
+      follow-up polish).</p>
     </section>
 
     <section id="download">

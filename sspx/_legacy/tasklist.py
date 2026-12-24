@@ -27,6 +27,7 @@ from pathlib import Path
 
 from sspx._legacy import frame as _frame
 from sspx._legacy import instance as _instance
+from sspx._legacy.paths import resolve_repo_root, resolve_run_root
 from sspx._legacy.snapshots import (
     done_sentinel_exists,
     write_done_sentinel,
@@ -34,7 +35,17 @@ from sspx._legacy.snapshots import (
     write_sspx_version,
 )
 
-REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+REPO_ROOT = resolve_repo_root()
+
+
+def _rel(path: Path) -> str:
+    """Repo-relative path if `path` lives under REPO_ROOT, else absolute.
+    Keeps console output and CSV entries tidy while handling a run root
+    (SSPX_RUN_ROOT) that may sit outside the repo."""
+    try:
+        return str(path.relative_to(REPO_ROOT))
+    except ValueError:
+        return str(path)
 
 INSTANCE_CSV_FIELDS = [
     "task_idx", "label", "task_type", "model_name", "label_key",
@@ -207,9 +218,9 @@ def run_tasklist(
     # honored at the task level (via per-row overrides), just no longer a
     # path component on the root.
     bucket = f"train_{engine}"
-    list_root = REPO_ROOT / "runs" / bucket / list_name
+    list_root = resolve_run_root() / bucket / list_name
     list_root.mkdir(parents=True, exist_ok=True)
-    print(f"task-list root : {list_root.relative_to(REPO_ROOT)}")
+    print(f"task-list root : {list_root}")
 
     (list_root / "tasks.json").write_text(json.dumps(tasks, indent=2))
     (list_root / "args.json").write_text(json.dumps({
@@ -237,7 +248,7 @@ def run_tasklist(
         print(f"\n{'='*70}\n{header:=^70}\n{'='*70}")
 
         run_dir = list_root / task["label"]
-        run_dir_rel = str(run_dir.relative_to(REPO_ROOT))
+        run_dir_rel = _rel(run_dir)
         row_sentinel = f"row_{task['label']}"
         result: dict | None = None
         error = ""
@@ -312,9 +323,9 @@ def run_tasklist(
     total = int(time.time() - list_t0)
     print(f"\n{'='*70}")
     print(f"TASK LIST DONE in {total//60}m {total%60}s  ({len(tasks)} tasks)")
-    print(f"summary CSV : {csv_path.relative_to(REPO_ROOT)}")
-    print(f"summary PNG : {plot_path.relative_to(REPO_ROOT)}")
-    print(f"per-task    : {list_root.relative_to(REPO_ROOT)}/<task_label>/")
+    print(f"summary CSV : {_rel(csv_path)}")
+    print(f"summary PNG : {_rel(plot_path)}")
+    print(f"per-task    : {_rel(list_root)}/<task_label>/")
     return 0
 
 

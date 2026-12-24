@@ -16,7 +16,9 @@ import sys
 from importlib.resources import files
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+from sspx._legacy.paths import resolve_repo_root
+
+REPO_ROOT = resolve_repo_root()
 ENGINE_PKG = files("sspx.engines.frame_models")
 
 RUNNERS: dict[str, Path] = {

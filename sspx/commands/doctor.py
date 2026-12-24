@@ -1,14 +1,18 @@
 """sspx doctor — health check the environment.
 
-version:  2026-12-23 16:20
+version:  2026-12-24
 author:   Ivan Porupski
-changed:  Chunk 14.1 polish — add TOOL_TIMEOUT_S (120 s) to _run_tool so
+changed:  Chunk 14.5 — swap the `parent.parent.parent` REPO_ROOT constant for
+          `resolve_repo_root()` so doctor works under a wheel install too.
+          Add `_check_run_root` so a user can see where runs/ will land (and
+          whether SSPX_RUN_ROOT is the source).
+          Chunk 14.1 polish — add TOOL_TIMEOUT_S (120 s) to _run_tool so
           _check_links and _check_symlinks cannot hang indefinitely on a
           large data/ tree. Previous build hung after the links check on
           gpu2 and never ran _check_engines_tree.
 
-Runs ten checks and prints one line per check. Exits 0 if all pass, 1 if any
-fail. The pointer convention for ${PACK_PATH} / ${ICM_REF} lives in
+Runs eleven checks and prints one line per check. Exits 0 if all pass, 1 if
+any fail. The pointer convention for ${PACK_PATH} / ${ICM_REF} lives in
 .local/paths.md (gitignored); see .local/paths.md.example for the format.
 """
 from __future__ import annotations
@@ -21,7 +25,9 @@ from pathlib import Path
 
 import typer
 
-REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+from sspx._legacy.paths import resolve_repo_root, resolve_run_root, run_root_source
+
+REPO_ROOT = resolve_repo_root()
 SSP_ENVS = ("ssp", "ssp-cuda")
 PATHS_FILE = REPO_ROOT / ".local" / "paths.md"
 WRITABLE_DIRS = ("data", "runs", "models", "stock_models")
@@ -223,6 +229,32 @@ def _check_symlinks() -> bool:
     )
 
 
+def _check_run_root() -> bool:
+    """Print the resolved run root and whether SSPX_RUN_ROOT drives it.
+
+    Chunk 14.5. The run root is `SSPX_RUN_ROOT` when set, else `<repo>/runs`,
+    else `<cwd>/runs` under a wheel install. The check PASSes when the parent
+    of the resolved root exists and is writable — the run root itself is
+    created lazily by the first `sspx train` / `sspx run tasklist`.
+    """
+    run_root = resolve_run_root()
+    source = run_root_source()
+    parent = run_root.parent
+    if not parent.is_dir():
+        return _emit(
+            False,
+            f"run root parent missing: {parent} (SSPX_RUN_ROOT={source})",
+            f"mkdir -p {parent}  # or unset SSPX_RUN_ROOT",
+        )
+    if not os.access(parent, os.W_OK):
+        return _emit(
+            False,
+            f"run root parent not writable: {parent}",
+            f"chmod u+w {parent}",
+        )
+    return _emit(True, f"run root → {run_root}  (source: {source})")
+
+
 def _check_engines_tree() -> bool:
     import importlib
     missing: list[str] = []
@@ -252,6 +284,7 @@ def doctor() -> None:
         _check_disk,
         _check_links,
         _check_symlinks,
+        _check_run_root,
         _check_engines_tree,
     )
     results = [check() for check in checks]

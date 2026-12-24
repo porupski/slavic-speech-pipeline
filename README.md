@@ -121,6 +121,22 @@ the full v4 audio for all five languages is about **779 GB**. The download
 defaults to the **ParlaSpeech-HR benchmark v3** bundle (about **9 GB**,
 ready to train). Larger downloads are opt-in.
 
+## Where `runs/` lands
+
+Training runs and inference jobs land under `runs/`. The CLI resolves that
+folder in this order:
+
+1. `SSPX_RUN_ROOT` (environment variable) — takes precedence when set.
+   `~` and relative paths are expanded.
+2. `<repo-root>/runs/` — when `sspx` runs inside a repo clone (a parent of
+   `__file__` holds `0_env_setup/` or `README.md + data/`).
+3. `<cwd>/runs/` — fallback. Lands here under a `pip install sspx` wheel
+   install run from an arbitrary working directory.
+
+`sspx env` and `sspx doctor` print the resolved run root and name the source
+(`SSPX_RUN_ROOT` / `repo-root` / `CWD`). Setting `SSPX_RUN_ROOT=/scratch/sspx_runs`
+is the common recipe for rebasing a sweep to a scratch disk.
+
 ## Datasets
 
 - **ParlaSpeech 4.0** — Croatian, Serbian, Czech, Polish, and Slovenian

@@ -632,13 +632,16 @@ def run_inference(cfg: Config, run_name: str | None = None) -> dict:
     #   test/demo mode:  runs/<mode>/<run_name>/                       (Chunk 11.2 throwaway, nuke-before-create)
     audio_dir_p = Path(cfg.audio_dir)
     session = cfg.session or (audio_dir_p.name or "audio")
+    # Chunk 14.5: SSPX_RUN_ROOT overrides cfg.runs_dir for a wheel install.
+    _run_env = os.environ.get("SSPX_RUN_ROOT")
+    _runs_base = Path(_run_env).expanduser().resolve() if _run_env else udp.from_project_relative(cfg.runs_dir)
     if cfg.run_mode in ("test", "demo"):
-        run_root = udp.from_project_relative(cfg.runs_dir)
+        run_root = _runs_base
         if run_root.exists():
             shutil.rmtree(run_root)
         run_dir = run_root / run_name
     else:
-        run_dir = udp.from_project_relative(cfg.runs_dir) / BUCKET / session / run_name
+        run_dir = _runs_base / BUCKET / session / run_name
     run_dir.mkdir(parents=True, exist_ok=True)
 
     # Chunk 12: per-run reproducibility snapshots. config_snapshot.json re-reads
