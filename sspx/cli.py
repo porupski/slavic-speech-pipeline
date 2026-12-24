@@ -42,7 +42,7 @@ def _not_yet(verb: str, chunk: str) -> None:
 
 
 # ── Pipeline verbs (lifecycle order) ──────────────────────────────────────
-_typer_app.command(name="env")(env_cmd.env)
+_typer_app.add_typer(env_cmd.env_app, name="env")
 _typer_app.add_typer(download_cmd.download_app, name="download")
 _typer_app.add_typer(prep_cmd.prep_app, name="prep")
 _typer_app.add_typer(train_cmd.train_app, name="train")
