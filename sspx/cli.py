@@ -12,6 +12,7 @@ import typer
 from typer.main import get_command
 
 from sspx import __version__
+from sspx.commands import best_model as best_model_cmd
 from sspx.commands import doctor as doctor_cmd
 from sspx.commands import download as download_cmd
 from sspx.commands import env as env_cmd
@@ -31,8 +32,8 @@ _typer_app = typer.Typer(
 # The order `sspx --help` lists verbs in, regardless of registration order
 # or Typer's commands-before-subapps default.
 _HELP_ORDER = (
-    "env", "download", "prep", "train", "run", "list", "infer",   # pipeline
-    "new", "version", "doctor",                                     # meta
+    "env", "download", "prep", "train", "run", "best-model", "list", "infer",  # pipeline
+    "new", "version", "doctor",                                                  # meta
 )
 
 
@@ -47,6 +48,7 @@ _typer_app.add_typer(download_cmd.download_app, name="download")
 _typer_app.add_typer(prep_cmd.prep_app, name="prep")
 _typer_app.add_typer(train_cmd.train_app, name="train")
 _typer_app.add_typer(run_cmd.run_app, name="run")
+_typer_app.command(name="best-model")(best_model_cmd.best_model)
 _typer_app.add_typer(list_cmd.list_cmd, name="list")
 _typer_app.command(name="infer")(infer_cmd.infer)
 
