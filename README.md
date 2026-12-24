@@ -36,7 +36,7 @@ git clone https://github.com/porupski/slavic-speech-pipeline.git
 cd slavic-speech-pipeline
 
 # 2. environment — pick CPU or CUDA
-mamba env create -f 0_env_setup/ssp_cuda.yaml      # or ssp_cpu.yaml
+mamba env create -f sspx/engines/env_setup/ssp_cuda.yaml      # or ssp_cpu.yaml
 mamba activate ssp
 
 # 3. install the sspx CLI into that environment
@@ -79,38 +79,31 @@ sspx doctor    health check the slavic-speech-pipeline environment
 Full per-verb reference with examples: [docs/sspx-guide.html](https://porupski.github.io/slavic-speech-pipeline/sspx-guide.html).
 `sspx <verb> --help` prints the same information locally.
 
-## Architecture — the six chapters
+## Architecture — the sspx engines
 
-Each chapter is a self-contained folder with a notebook, a paired `.py`, and
-a shared engine. The `sspx` CLI wraps those engines. The flowchart above
-shows the data path; the table below maps chapter → verb.
+`sspx` wraps a lean set of engines that live under `sspx/engines/`. One
+engine per stage; the CLI verb dispatches to the matching engine. The
+flowchart above shows the data path; the table below maps engine → verb.
 
-| Chapter | What it does | sspx entry |
+| Engine | What it does | sspx entry |
 |---------|--------------|------------|
-| **`0_env_setup/`** | mamba env YAMLs (CPU + CUDA), one-time pointers | `sspx env` / `sspx doctor` |
-| **`1_data_prep/`** | source corpora → canonical JSONL + 16 kHz mono WAV | `sspx download`, `sspx prep` |
-| **`2_data_analysis/`** | describe a canonical JSONL (partial) | *(notebook-only)* |
-| **`3_annotator/`** | mint + read Praat TextGrids | *(notebook-only)* |
-| **`4_instance_models/`** | one-utterance-in / one-label-out models | `sspx train instance` |
-| **`5_frame_models/`** | frame-level models (primary stress, filled pauses) | `sspx train frame` |
-| **`6_inference/`** | run a trained frame model on a folder of audio | `sspx infer` |
+| **`sspx/engines/env_setup/`** | mamba env YAMLs (CPU + CUDA) | `sspx env` / `sspx doctor` |
+| **`sspx/engines/data_prep/`** | source corpora → canonical JSONL + 16 kHz mono WAV | `sspx download`, `sspx prep` |
+| **`sspx/engines/instance_models/`** | one-utterance-in / one-label-out models | `sspx train instance` |
+| **`sspx/engines/frame_models/`** | frame-level models (primary stress, filled pauses) | `sspx train frame` |
+| **`sspx/engines/inference/`** | run a trained frame model on a folder of audio | `sspx infer` |
 
-See [`BLUEPRINT.md`](BLUEPRINT.md) for the architecture rules that govern
-all chapters, and [`COMMANDS.md`](COMMANDS.md) for the full CLI example
-blocks.
+See [`BLUEPRINT.md`](BLUEPRINT.md) for the architecture rules and
+[`COMMANDS.md`](COMMANDS.md) for the live CLI example blocks.
 
-### Three parallel entry points per chapter
+### Chapter-by-chapter notebook tour
 
-Each chapter ships three files for three audiences:
-
-- **`.ipynb`** — notebook with rich markdown between cells. Explains *why*.
-- **`.py`** — the same notebook as a plain Jupytext *percent* script. Same
-  cells, diffable in any editor.
-- **`run_*.py`** (chapters 4 and 5) — CLI runners around the shared engine,
-  for `tmux`, long GPU runs, and batch experiments.
-
-`.py` and `.ipynb` are paired via Jupytext. Edit the `.py` and resync with
-`jupytext --to ipynb file.py`.
+The pre-`sspx` chapter tree (notebooks, jupytext `.py` twins, and the
+`.ipynb` tour for each stage) stays on the **`main`** branch as a frozen
+legacy reference — see
+[github.com/porupski/slavic-speech-pipeline/tree/main](https://github.com/porupski/slavic-speech-pipeline/tree/main).
+On this branch (`ssp-cli`), the engines are extracted and the chapter
+dirs are removed; the CLI is the single entry point.
 
 ## Disk requirements
 
@@ -153,8 +146,10 @@ is the common recipe for rebasing a sweep to a scratch disk.
 - **ROG 1.1** — Slovenian spoken corpus with sentiment and dialogue acts.
   CLARIN handle `http://hdl.handle.net/11356/2062`.
 
-Per-language ParlaSpeech audio handles and citations are in
-[`1_data_prep/1_README.md`](1_data_prep/1_README.md).
+Per-language ParlaSpeech audio handles, citations, and per-corpus notes
+are registered in
+[`sspx/engines/data_prep/dataset_registry.json`](sspx/engines/data_prep/dataset_registry.json).
+`sspx download clarin <key>` resolves every handle through it.
 
 ## Legacy Colab demo
 

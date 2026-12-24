@@ -242,34 +242,20 @@
             <p><strong>CLI path (recommended, v0.1.0+).</strong> Clone the repo and install the <code>sspx</code> CLI in editable mode. Five minutes to a test-mode training run:</p>
             <pre><code>git clone https://github.com/porupski/slavic-speech-pipeline.git
 cd slavic-speech-pipeline
-mamba env create -f 0_env_setup/ssp_cuda.yaml
+mamba env create -f sspx/engines/env_setup/ssp_cuda.yaml
 mamba activate ssp
 pip install -e .
 sspx doctor
 sspx train instance --mode test --gpu 1 --target hr_bench_v1_gender</code></pre>
             <p>Confusion matrix + sentinels land in <code>runs/test/&lt;ts&gt;_.../</code>. See the <a href="sspx-guide.html">CLI reference</a> for every verb.</p>
             <details>
-              <summary>Legacy notebook path (chapter-by-chapter)</summary>
-              <p>Walk the notebooks step by step. Same engines, just no CLI wrapper. The sspx CLI calls the same underlying code.</p>
-            <ul class="file-list">
-              <li><span class="ch-label">Ch 0</span> <code>0_env_setup/</code> — environment setup, start here</li>
-              <li><span class="ch-label">Ch 1</span>
-                <ul>
-                  <li><code>1_data_prep/10_download_data_clarin.ipynb</code></li>
-                  <li><code>1_data_prep/11c_prep_parlaspeech.ipynb</code></li>
-                  <li><code>1_data_prep/11e_get_prep_parlaspeech_benchmark_v3.ipynb</code></li>
-                </ul>
-              </li>
-              <li><span class="ch-label">Ch 2</span> WIP</li>
-              <li><span class="ch-label">Ch 4</span>
-                <ul>
-                  <li><code>4_instance_models/41_train_instance_classification.ipynb</code></li>
-                  <li><code>4_instance_models/42_train_instance_regression.ipynb</code></li>
-                </ul>
-              </li>
-              <li><span class="ch-label">Ch 5</span> <code>5_frame_models/51_train_frame_classification.ipynb</code></li>
-              <li><span class="ch-label">Ch 6</span> WIP</li>
-            </ul>
+              <summary>Chapter-by-chapter notebook tour</summary>
+              <p>The pre-<code>sspx</code> chapter tree — notebook tour, jupytext
+              <code>.py</code> twins, chapter READMEs — lives on the
+              <a href="https://github.com/porupski/slavic-speech-pipeline/tree/main" target="_blank" rel="noopener"><code>main</code> branch</a>
+              as a frozen legacy reference. On the current release branch the
+              engines are extracted into <code>sspx/engines/</code> and the CLI
+              is the single entry point.</p>
             </details>
           </div>
         </details>
@@ -282,33 +268,31 @@ sspx train instance --mode test --gpu 1 --target hr_bench_v1_gender</code></pre>
             <p class="card-first-links"><a href="ssp-guide.html">Under the Hood guide</a> · <a href="https://github.com/porupski/slavic-speech-pipeline" target="_blank" rel="noopener">GitHub repo</a></p>
             <p>Add custom datasets, register your own models, and run everything headless from the command line.</p>
 
-            <p><strong>Add custom hosted data (Ch 1):</strong></p>
+            <p><strong>Add custom hosted data:</strong></p>
             <ul class="file-list">
-              <li><code>1_data_prep/10a_dataset_registry.json</code></li>
-              <li><code>1_data_prep/10_download_data_clarin.py</code></li>
-              <li><code>1_data_prep/11c_prep_parlaspeech.py</code></li>
-              <li><code>1_data_prep/11e_get_prep_parlaspeech_benchmark_v3.py</code></li>
+              <li><code>sspx/engines/data_prep/dataset_registry.json</code></li>
+              <li><code>sspx/engines/data_prep/download_clarin.py</code></li>
+              <li><code>sspx/engines/data_prep/prep_parlaspeech.py</code></li>
+              <li><code>sspx/engines/data_prep/prep_parlaspeech_benchmark_v3.py</code></li>
             </ul>
 
-            <p>Ch 2 — WIP. Ch 3 — WIP but functional for filled pauses and primary stress; more involved to use at this stage.</p>
-
-            <p><strong>Add custom models (Ch 4):</strong></p>
+            <p><strong>Add custom models (instance):</strong></p>
             <ul class="file-list">
-              <li><code>4_instance_models/supported_models.md</code></li>
+              <li><code>sspx/engines/instance_models/supported_models.md</code></li>
+              <li><code>sspx/engines/instance_models/config.json</code></li>
             </ul>
 
-            <p><strong>Headless runners (Ch 4):</strong></p>
+            <p><strong>Headless runners</strong> — use the <code>sspx</code> verbs:</p>
             <ul class="file-list">
-              <li><code>4_instance_models/run_41_classification.py</code></li>
-              <li><code>4_instance_models/run_42_regression.py</code></li>
-              <li><code>4_instance_models/43_run_task_list.py</code></li>
+              <li><code>sspx train instance</code> — one classification or regression run</li>
+              <li><code>sspx train frame</code> — one frame-level run</li>
+              <li><code>sspx run tasklist &lt;path&gt;</code> — sweep a tasklist end to end</li>
             </ul>
 
-            <p><strong>Frame models (Ch 5 — WIP but functional):</strong></p>
+            <p><strong>Frame models:</strong></p>
             <ul class="file-list">
-              <li><code>5_frame_models/supported_models.md</code></li>
-              <li><code>5_frame_models/run_51_classification.py</code></li>
-              <li><code>5_frame_models/53_run_task_list.py</code></li>
+              <li><code>sspx/engines/frame_models/supported_models.md</code></li>
+              <li><code>sspx/engines/frame_models/config.json</code></li>
             </ul>
           </div>
         </details>
@@ -328,11 +312,14 @@ sspx train instance --mode test --gpu 1 --target hr_bench_v1_gender</code></pre>
         <span class="sub">audio in → model out</span>
       </h2>
       <p>
-      Each chapter is a folder at the repo root, numbered in the order you walk
-      them. Every chapter ships the same code three ways: <code>.ipynb</code>
-      (narrated notebook), <code>.py</code> (same logic, headless),
-      <code>run_&lt;nn&gt;_*.py</code> (one-line shell wrapper). Pick the one
-      that matches how deep you want to go.
+      Each chapter is one stage of the pipeline. On the current release branch
+      the runtime code lives inside <code>sspx/engines/</code> and the
+      <code>sspx</code> CLI dispatches to it; the full chapter-by-chapter
+      notebook tour (with narration, <code>.py</code> twins, and chapter
+      READMEs) lives on the
+      <a href="https://github.com/porupski/slavic-speech-pipeline/tree/main" target="_blank" rel="noopener"><code>main</code> branch</a>
+      as a frozen legacy reference. Pick the one that matches how deep you
+      want to go.
       </p>
       <div class="chapters">
         <details class="chapter-card">

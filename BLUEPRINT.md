@@ -42,11 +42,11 @@ Train and ship speech models for Slavic languages. The pipeline downloads public
 
 **Canonical JSONL row (speech dataset).** Required: `audio_path` (relative to `SSP_DATA`), `dataset`, `split` (`train` or `dev` or `test`), `schema_version`. Target-dependent fields follow.
 
-**Instance config (`4_config.json`).** Four sections: `shared`, `classification`, `regression`, `modes`. The `modes` block holds `test`, `demo`, `full`. The `shared.reserved_gpu` field names the GPU index.
+**Instance config (`sspx/engines/instance_models/config.json`).** Four sections: `shared`, `classification`, `regression`, `modes`. The `modes` block holds `test`, `demo`, `full`. The `shared.reserved_gpu` field names the GPU index.
 
-**Frame config (`5_config.json`).** Same four-section shape as instance. Adds `head_dropout`, `split_long_instead_of_drop`, `max_audio_seconds`.
+**Frame config (`sspx/engines/frame_models/config.json`).** Same four-section shape as instance. Adds `head_dropout`, `split_long_instead_of_drop`, `max_audio_seconds`.
 
-**Inference config (`6_config.json`).** Two sections: `shared` and `modes`. Simpler than training. Task names live in `6_tasks.json`.
+**Inference config (`sspx/engines/inference/config.json`).** Two sections: `shared` and `modes`. Simpler than training. Task names live in `sspx/engines/inference/tasks.json`.
 
 **Tasklist row.** Required: `label`, `target`, `task_type`. Unknown keys are hard errors (typo guard). Full field list in `_templates/tasklist.md` (filled in Chunk 9).
 
@@ -56,13 +56,12 @@ Train and ship speech models for Slavic languages. The pipeline downloads public
 
 ## Pipeline
 
-1. `0_env_setup` creates the `ssp` CPU env or the `ssp-cuda` GPU env.
-2. `1_data_prep` downloads corpora to `data/raw/`, unpacks to `data/unpacked/`, writes 16 kHz WAV to `data/processed_audio/`, writes canonical JSONL to `data/processed_jsonl/`.
-3. `2_data_analysis` describes the canonical JSONL. Reports go to `data/reports/`.
-4. `3_annotator` mints Praat TextGrids to `data/annot_staging/`. After human annotation, reads them back to JSONL.
-5. `4_instance_models` trains utterance-level classifiers and regressors. Writes to `runs/train_instance/<session>/` and `models/train_instance/<session>/`.
-6. `5_frame_models` trains 50 Hz frame-level classifiers and regressors. Writes to `runs/train_frame/<session>/` and `models/train_frame/<session>/`.
-7. `6_inference` runs a trained model on new audio. Writes predictions to `runs/inference_frame/<session>/<timestamp>/` (frame_classification live; three other quadrants WIP → `runs/inference_{frame,instance}_{classification,regression}/<session>/`).
+1. `sspx/engines/env_setup` creates the `ssp` CPU env or the `ssp-cuda` GPU env.
+2. `sspx/engines/data_prep` downloads corpora to `data/raw/`, unpacks to `data/unpacked/`, writes 16 kHz WAV to `data/processed_audio/`, writes canonical JSONL to `data/processed_jsonl/`.
+3. Data analysis and annotation stay on branch `main` as legacy notebook tours (`2_data_analysis/`, `3_annotator/`).
+4. `sspx/engines/instance_models` trains utterance-level classifiers and regressors. Writes to `runs/train_instance/<session>/` and `models/train_instance/<session>/`.
+5. `sspx/engines/frame_models` trains 50 Hz frame-level classifiers and regressors. Writes to `runs/train_frame/<session>/` and `models/train_frame/<session>/`.
+6. `sspx/engines/inference` runs a trained model on new audio. Writes predictions to `runs/inference_frame/<session>/<timestamp>/` (frame_classification live; three other quadrants WIP → `runs/inference_{frame,instance}_{classification,regression}/<session>/`).
 
 ## Package layout (target, after Chunk 4b)
 

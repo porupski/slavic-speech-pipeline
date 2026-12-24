@@ -4,6 +4,8 @@ Copy-paste runbook. One block per step. Status markers: `TODO` · `RUNNING` · `
 
 Newest block on top. Older blocks are never edited. A correction is a new block that names the one it corrects.
 
+> **Branch note (Chunk 14.6, 2026-12-24).** Historical blocks that `cd <chapter>/...` or invoke `python run_*.py`, `python 43_run_task_list.py`, etc. target the pre-`sspx` chapter tree. On `ssp-cli` the chapter dirs are gone; use the `sspx` verbs (`sspx train instance`, `sspx run tasklist sspx/engines/instance_models/task_list_SMOKE.json`, `sspx infer`, …). The legacy recipes still work on branch `main`.
+
 ---
 
 ## 2026-12-23 · Reproducibility hooks + phase sentinels (Chunk 12)

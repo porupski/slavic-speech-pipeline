@@ -30,19 +30,19 @@ Then open any working-folder `CONTEXT.md` your task touches.
 | `_templates/` | Blank starters. New work is a copy, not a blank page. |
 | `_tools/` | Standalone scripts: `links.py`, `index.py`, `symlinks.py`. |
 | `_meta/schema.md` | Controlled vocabulary, slug case, tasklist row schema. |
-| `<N>_<stage>/CONTEXT.md` | Per-stage contract: inputs, process, outputs, check. |
+| `sspx/engines/<stage>/` | Runtime engine per pipeline stage. The chapter CONTEXT.md files lived here before Chunk 14.6; the legacy chapter tree stays on branch `main`. |
 
 ## Route by task
 
 | If the task is | Open first | Then |
 |---|---|---|
-| Download a corpus or a model | `1_data_prep/CONTEXT.md` | Run the stage command. |
-| Prep a dataset | `1_data_prep/CONTEXT.md` | Run `sspx prep dataset <key>` (after Chunk 7). |
-| Train an instance model | `4_instance_models/CONTEXT.md` | Run `sspx train instance …` (after Chunk 8). |
-| Train a frame model | `5_frame_models/CONTEXT.md` | Run `sspx train frame …` (after Chunk 8). |
-| Run a tasklist sweep | `4_instance_models/CONTEXT.md` or `5_frame_models/CONTEXT.md` | Run `sspx run tasklist` (after Chunk 9). |
-| Run inference | `6_inference/CONTEXT.md` | Run `sspx infer …` (after Chunk 10). |
-| Health check the env | `_tools/symlinks.py` + `sspx doctor` (after Chunk 5) | Fix findings. |
+| Download a corpus or a model | `sspx/engines/data_prep/dataset_registry.json` | Run `sspx download clarin <key>` or `sspx download hf <id>`. |
+| Prep a dataset | `sspx/engines/data_prep/prep_*.py` | Run `sspx prep dataset <key>`. |
+| Train an instance model | `sspx/engines/instance_models/config.json` + `utils_instance_train.TARGETS` | Run `sspx train instance …`. |
+| Train a frame model | `sspx/engines/frame_models/config.json` + `utils_frame_train.TARGETS` | Run `sspx train frame …`. |
+| Run a tasklist sweep | `sspx/engines/<instance_or_frame>_models/task_list.json` | Run `sspx run tasklist`. |
+| Run inference | `sspx/engines/inference/tasks.json` + `config.json` | Run `sspx infer …`. |
+| Health check the env | `_tools/symlinks.py` + `sspx doctor` | Fix findings. |
 
 ## Hard rules (summary)
 

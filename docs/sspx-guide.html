@@ -78,7 +78,7 @@
         <strong>Install.</strong>
         <pre><code>git clone https://github.com/porupski/slavic-speech-pipeline.git
 cd slavic-speech-pipeline
-mamba env create -f 0_env_setup/ssp_cuda.yaml   # or ssp_cpu.yaml
+mamba env create -f sspx/engines/env_setup/ssp_cuda.yaml   # or ssp_cpu.yaml
 mamba activate ssp
 pip install -e .</code></pre>
         <strong>Smoke test.</strong>
@@ -134,11 +134,6 @@ sspx download clarin parlaspeech_hr_v4
 
 # Pull a model snapshot from HF
 sspx download hf facebook/wav2vec2-base</code></pre>
-      <details>
-        <summary>Legacy manual recipe</summary>
-        <pre><code>cd 1_data_prep
-python 11_download_corpus.py --dataset parlaspeech_hr_v4</code></pre>
-      </details>
     </section>
 
     <section id="prep">
@@ -151,11 +146,6 @@ Commands:
   dataset  Prep one dataset by key.</code></pre>
       <h3>Example</h3>
       <pre><code>sspx prep dataset parlaspeech_hr_v4</code></pre>
-      <details>
-        <summary>Legacy manual recipe</summary>
-        <pre><code>cd 1_data_prep
-python 12_dataprep.py --dataset parlaspeech_hr_v4</code></pre>
-      </details>
     </section>
 
     <section id="train">
@@ -173,22 +163,12 @@ sspx train instance --mode test --gpu 1 --target hr_bench_v1_gender
 
 # Full run
 sspx train instance --mode full --gpu 1 --target hr_bench_v3_age</code></pre>
-      <details>
-        <summary>Legacy manual recipe</summary>
-        <pre><code>cd 4_instance_models
-python run_41_classification.py --mode test --use_gpu --target hr_bench_v1_gender</code></pre>
-      </details>
       <h3>frame — examples</h3>
       <pre><code># HR filled-pause phone (fast smoke)
 sspx train frame --mode test --gpu 1 --target parlaspeech_hr_fp_phone_frames
 
 # Full primary-stress on Slovenian
 sspx train frame --mode full --gpu 1 --target si_primary_stress_frames</code></pre>
-      <details>
-        <summary>Legacy manual recipe</summary>
-        <pre><code>cd 5_frame_models
-python run_51_classification.py --mode test --use_gpu --target parlaspeech_hr_fp_phone_frames</code></pre>
-      </details>
     </section>
 
     <section id="run">
@@ -213,22 +193,17 @@ Options:
   --list-dir TEXT        Reuse a prior list-root name (resumes the sweep).</code></pre>
       <h3>Examples</h3>
       <pre><code># Dry-run to see what would execute
-sspx run tasklist 4_instance_models/task_list_SMOKE.json \
+sspx run tasklist sspx/engines/instance_models/task_list_SMOKE.json \
     --engine instance --mode test --gpu 1 --dry-run
 
 # Run the SMOKE sweep
-sspx run tasklist 4_instance_models/task_list_SMOKE.json \
+sspx run tasklist sspx/engines/instance_models/task_list_SMOKE.json \
     --engine instance --mode test --gpu 1
 
 # Resume an interrupted sweep: finished rows SKIP, unfinished rows re-run
-sspx run tasklist 4_instance_models/task_list_SMOKE.json \
+sspx run tasklist sspx/engines/instance_models/task_list_SMOKE.json \
     --engine instance --mode test --gpu 1 \
     --list-dir 2026-12-23_105135_task_list</code></pre>
-      <details>
-        <summary>Legacy manual recipe</summary>
-        <pre><code>cd 4_instance_models
-python 43_run_task_list.py --task-list task_list_SMOKE.json --mode test --use_gpu</code></pre>
-      </details>
     </section>
 
     <section id="list">
@@ -250,13 +225,13 @@ sspx list runs --n 10</code></pre>
     <section id="infer">
       <h2>sspx infer</h2>
       <p>Runs one inference job on a folder of audio. Reads tasks from
-      <code>6_tasks.json</code>.</p>
+      <code>sspx/engines/inference/tasks.json</code>.</p>
       <pre><code>$ sspx infer --help
 Usage: sspx infer [OPTIONS]
 
 Options:
-  -t, --task TEXT        Task preset in 6_tasks.json (fp, primary_stress). Required.
-  -m, --mode TEXT        test | demo | full. Overrides run_mode in 6_config.json.
+  -t, --task TEXT        Task preset in sspx/engines/inference/tasks.json (fp, primary_stress). Required.
+  -m, --mode TEXT        test | demo | full. Overrides run_mode in sspx/engines/inference/config.json.
   --gpu INTEGER          Arm physical GPU N. Omit = CPU.
   -a, --audio TEXT       Override 6_config.json audio_dir.
   --model-name TEXT      Override the task's model_name.
@@ -265,11 +240,6 @@ Options:
       <h3>Example</h3>
       <pre><code>sspx infer --task fp --mode test --gpu 1
 # writes runs/test/&lt;ts&gt;_inference_input_.../inference.jsonl + TextGrids + examples.png</code></pre>
-      <details>
-        <summary>Legacy manual recipe</summary>
-        <pre><code>cd 6_inference
-python run_63_frame_classification_inference.py --task fp --mode test --use_gpu</code></pre>
-      </details>
     </section>
 
     <section id="new">
