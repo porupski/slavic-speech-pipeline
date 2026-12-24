@@ -15,11 +15,9 @@ Design:
   chain always targets the session that just finished.
 
 Metric default:
-  instance classification → phase2_macro_f1
-  instance regression     → phase2_spearman
-  frame classification    → phase2_f1_nobkg   (per memory feedback_fp_model_ranking:
-                                               rank by f1_nobkg × f1_pos × acc_pos;
-                                               single-column proxy is f1_nobkg)
+  classification (any engine) → phase2_macro_f1
+  regression                  → phase2_spearman
+  FP frame sweeps             → pass --metric f1_nobkg explicitly
 
   Override with --metric <col-name>. Short aliases accepted: f1 / macro_f1 /
   f1_nobkg / f1_pos / acc / acc_pos / spearman / rho — all map to the
@@ -106,13 +104,11 @@ def _detect_engine(fieldnames: list[str]) -> str:
 
 
 def _default_metric(engine: str, rows: list[dict]) -> str:
-    """Pick the engine-appropriate default metric.
+    """Pick the default ranking metric.
 
-    For instance: regression → phase2_spearman if every row is regression,
-    else phase2_macro_f1. For frame: phase2_f1_nobkg.
+    Regression sessions → phase2_spearman. Everything else → phase2_macro_f1.
+    Use --metric f1_nobkg explicitly for FP frame sweeps.
     """
-    if engine == "frame":
-        return "phase2_f1_nobkg"
     task_types = {(r.get("task_type") or "").strip() for r in rows if r.get("task_type")}
     if task_types and task_types.issubset({"regression"}):
         return "phase2_spearman"
