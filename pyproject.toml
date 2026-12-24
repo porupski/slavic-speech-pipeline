@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sspx"
-version = "0.1.0"
+version = "0.1.2"
 description = "Command-line interface for the slavic-speech-pipeline: train, run, and infer speech models on Slavic corpora."
 readme = "README.md"
 requires-python = ">=3.10"
