@@ -26,16 +26,22 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-import requests
 
-# Force text-mode progress bars everywhere, including inside huggingface_hub.
-# tqdm.auto defaults to ipywidgets in a Jupyter kernel, which VS Code's Jupyter
-# frontend rejects with "Cannot read properties of undefined
-# (reading 'ipywidgetsKernel')" — annoying, and it hides the actual progress.
-import tqdm.auto as _tqdm_auto
-from tqdm.std import tqdm as _std_tqdm
-_tqdm_auto.tqdm = _std_tqdm
-from tqdm.auto import tqdm  # noqa: E402  — text-mode via the patch above
+# Chunk 15.1: `requests` and the tqdm text-mode patch are imported lazily by the
+# functions that need them so `import sspx.cli` (and `sspx --help`) stays clean
+# in a bare venv without the ssp env's third-party stack.
+def _lazy_tqdm():
+    """Return `tqdm.auto.tqdm` after forcing text-mode (not ipywidgets).
+
+    The patch flips `tqdm.auto.tqdm` to `tqdm.std.tqdm`, dodging the VS Code
+    Jupyter "ipywidgetsKernel" error that hides the real progress bar. The
+    patch is idempotent — re-running on a cached tqdm module is a no-op.
+    """
+    import tqdm.auto as _tqdm_auto
+    from tqdm.std import tqdm as _std_tqdm
+    _tqdm_auto.tqdm = _std_tqdm
+    from tqdm.auto import tqdm
+    return tqdm
 
 
 # --------------------------------------------------------------------------- #
@@ -121,6 +127,9 @@ def download_clarin_file(url: str, dest: Path, *,
     partial and restart. ``force=True`` deletes both the partial and the final
     file first.
     """
+    import requests
+    tqdm = _lazy_tqdm()
+
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_suffix(dest.suffix + ".part")
 

@@ -16,7 +16,6 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
-from sspx.engines.data_prep import utils_download as _udl
 from sspx._legacy.paths import resolve_repo_root
 
 REPO_ROOT = resolve_repo_root()
@@ -24,11 +23,6 @@ HF_CACHE_DIR = REPO_ROOT / "stock_models"
 LOG_FILENAME = "sspx_download.log"
 
 ENGINE_DIR = files("sspx.engines.data_prep")
-
-load_registry = _udl.load_registry
-resolve_datasets = _udl.resolve_datasets
-iter_files = _udl.iter_files
-download_clarin_file = _udl.download_clarin_file
 
 
 def _now_iso() -> str:
@@ -47,8 +41,10 @@ def download_clarin_dataset(key: str, *, dry_run: bool = False, force: bool = Fa
     Returns the list of dest paths that were touched (or would be touched for dry_run).
     Writes one JSONL line per file attempt into `data/raw/<dataset>/sspx_download.log`.
     """
-    registry = load_registry(ENGINE_DIR)
-    dataset_names = resolve_datasets([key], registry)
+    from sspx.engines.data_prep import utils_download as _udl
+
+    registry = _udl.load_registry(ENGINE_DIR)
+    dataset_names = _udl.resolve_datasets([key], registry)
     touched: list[Path] = []
 
     for ds_name in dataset_names:
@@ -57,7 +53,7 @@ def download_clarin_dataset(key: str, *, dry_run: bool = False, force: bool = Fa
             raise ValueError(f"{ds_name!r} is a {spec['source']!r} source, not clarin")
         target_dir = REPO_ROOT / spec["target_dir"]
         log_path = target_dir / LOG_FILENAME
-        for item in iter_files(spec):
+        for item in _udl.iter_files(spec):
             dest = target_dir / item["name"]
             url = f"{spec['base_url']}/{item['name']}"
             record: dict[str, Any] = {
@@ -75,7 +71,7 @@ def download_clarin_dataset(key: str, *, dry_run: bool = False, force: bool = Fa
                 record["outcome"] = "dry_run"
             else:
                 try:
-                    download_clarin_file(url, dest, force=force)
+                    _udl.download_clarin_file(url, dest, force=force)
                     record["outcome"] = "ok"
                     record["bytes_on_disk"] = dest.stat().st_size if dest.exists() else 0
                 except Exception as exc:
