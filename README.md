@@ -38,6 +38,9 @@ cd slavic-speech-pipeline
 # 2. environment — pick CPU or CUDA
 mamba env create -f sspx/engines/env_setup/ssp_cuda.yaml      # or ssp_cpu.yaml
 mamba activate ssp
+# installed size: ssp (CPU) ≈ 4.5 GB; ssp-cuda ≈ 7.3 GB. The CUDA env pulls
+# the torch cu124 wheel and the NVIDIA runtime shared libraries; the CPU env
+# skips all of that.
 
 # 3. install the sspx CLI into that environment
 pip install -e .
@@ -60,6 +63,24 @@ sspx train instance --mode test --gpu 1 --target hr_bench_v1_gender
 If `sspx doctor` is green and step 6 produces a confusion matrix, the install
 works. Scale up by dropping `--mode test` (or picking a real target with
 `sspx list targets`).
+
+### Install from PyPI / TestPyPI (CLI on top of an existing env)
+
+`sspx` is a thin CLI on top of the `ssp` conda env — the env carries torch,
+transformers, datasets, requests, and the rest of the runtime. Install the
+env first (step 2 above), then:
+
+```bash
+pip install sspx                         # real PyPI (post v0.2.0)
+pip install --index-url https://test.pypi.org/simple/ \
+            --extra-index-url https://pypi.org/simple/ \
+            sspx                         # TestPyPI (pre-release)
+```
+
+`sspx version` prints the installed version. A bare `pip install sspx` into
+an empty venv is not yet supported — every verb assumes the `ssp` env is
+present. The bare-venv install path lands in Chunk 15 alongside a
+`sspx env new <cpu|cuda>` bootstrap verb.
 
 ## The sspx CLI — ten verbs
 
