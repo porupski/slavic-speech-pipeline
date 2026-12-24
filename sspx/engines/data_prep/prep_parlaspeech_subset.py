@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""11c_prep_subset_parlaspeech — parametric subset of a full ParlaSpeech JSONL.
+"""prep_parlaspeech_subset — parametric subset of a full ParlaSpeech JSONL.
 
 Takes the full ``parlaspeech_v4_<lang>_utterance_instance.jsonl`` written by 11c
 and emits a subset JSONL with user-chosen caps and balance controls. The output
@@ -39,8 +39,8 @@ Parameters (all optional, sensible defaults):
                            data/processed_jsonl/parlaspeech_v4_si_utterance_instance.jsonl).
 
 Usage:
-  python 11c_prep_subset_parlaspeech.py --target_hours 200 --name 200h
-  python 11c_prep_subset_parlaspeech.py --target_hours 500 --name 500h \\
+  python -m sspx.engines.data_prep.prep_parlaspeech_subset --target_hours 200 --name 200h
+  python -m sspx.engines.data_prep.prep_parlaspeech_subset --target_hours 500 --name 500h \\
        --merge_with data/processed_jsonl/rog_dialog_v2_instance.jsonl \\
        --merge_tag PR500h
 
@@ -53,13 +53,10 @@ Outputs:
 import argparse
 import json
 import random
-import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-import utils_dataprep as udp   # noqa: E402
+from sspx.engines.data_prep import utils_dataprep as udp
 
 PROJECT_ROOT = udp.PROJECT_ROOT
 DEFAULT_INPUT = PROJECT_ROOT / "data/processed_jsonl/parlaspeech_v4_si_utterance_instance.jsonl"

@@ -1,48 +1,3 @@
-# ---
-# jupyter:
-#   jupytext:
-#     formats: ipynb,py:percent
-#     text_representation:
-#       extension: .py
-#       format_name: percent
-#       format_version: '1.3'
-#       jupytext_version: 1.19.5
-#   kernelspec:
-#     display_name: ssp
-#     language: python
-#     name: python3
-# ---
-
-# %% [markdown]
-# # Prep ParlaSpeech — chapter 1 (variant c)
-#
-# Parse ParlaSpeech JSONL(s) into canonical pipeline JSONLs, convert per-utterance
-# FLACs to 16 kHz mono WAVs, and emit **one file per instance-shape** (not per task
-# — multiple label keys live in one file).
-#
-# A single run processes **every** ParlaSpeech-{LANG} found under `data/unpacked/`
-# (or one pinned `cfg.lang`). Each section below defines a function; section 12
-# loops over the languages and runs them.
-#
-# **Recipes emitted here** (both whole-utterance, no slicing):
-# - `utterance_instance` — scalar labels: `speaker_gender`, `filled_pause_present`,
-#   `filled_pause_count`, `sentiment_logit`, `sentiment_6`. Trainer picks one `label_key`.
-# - `utterance_frame` — a 50 Hz `filled_pause` label sequence.
-# - `word_frame` — one record per primary-stress-annotated word (HR/RS only); a
-#   50 Hz `primary_stress` sequence over the word, sliced in memory by the trainer
-#   from the utterance WAV via `start_t`/`end_t`.
-#
-# Both share the same WAVs and speaker-grouped splits, so nothing leaks and the
-# splits agree across flavors.
-#
-# **Not done here** (future recipe, registry stub below): `event_instance`
-# (FP-quality, needs the annotator deliverable).
-#
-# ---
-#
-# ## 0. Setup
-
-# %%
 import time
 
 # ── Stage timing ──────────────────────────────────────────────
@@ -54,52 +9,20 @@ def mark(stage: str) -> None:
 
 mark("start")
 
-import sys
 from pathlib import Path
 
-HERE = Path.cwd()
-if HERE.name != "1_data_prep":
-    candidate = HERE / "1_data_prep"
-    if candidate.exists():
-        HERE = candidate
-sys.path.insert(0, str(HERE))
-
-import utils_dataprep as udp
-import utils_audio_splitter as uas
+from sspx.engines.data_prep import utils_dataprep as udp
+from sspx.engines.data_prep import utils_audio_splitter as uas
 
 PROJECT_ROOT = udp.PROJECT_ROOT
 print(f"PROJECT_ROOT = {PROJECT_ROOT}")
 
-# %% [markdown]
-# Standard imports.
-
-# %%
 import json
 from collections import Counter
 from dataclasses import dataclass, field, replace
 
 from tqdm.auto import tqdm
 
-# %% [markdown]
-# ---
-#
-# ## 1. Config
-#
-# - `version` — ParlaSpeech release to parse: `"v4"` (default, 5 langs incl. SI) or
-#   `"v3"` (4 langs: HR, RS, PL, CZ — kept for comparability).
-# - `lang` — `""` → process every ParlaSpeech-{LANG} found under `data/unpacked/`
-#   for the chosen version; or pin one, e.g. `"RS"`.
-# - `recipes` — which instance-shapes to emit.
-# - `convert_audio` — FLAC → 16 kHz mono WAV. `False` re-writes JSONLs against
-#   already-converted WAVs without touching audio.
-# - `num_workers` — parallel FLAC→WAV (each FLAC independent → threads win).
-# - `audio_index_cache` — persistent `{basename → path}` index, per lang; built
-#   once, reused after. Delete the file to force a rescan.
-#
-# `configure(lang)` derives all per-lang paths + the recipe registry; the section-12
-# driver calls it once per language.
-
-# %%
 KNOWN_LANGS_V3 = ["HR", "RS", "PL", "CZ"]
 KNOWN_LANGS_V4 = ["HR", "RS", "PL", "CZ", "SI"]   # SI is new in v4
 
@@ -172,7 +95,7 @@ else:
         raise FileNotFoundError(
             f"cfg.lang empty and no ParlaSpeech-{{LANG}}{_UNPACK_SUFFIX} dirs under "
             f"data/unpacked/ for version={cfg.version!r}. "
-            "Run 10_download_data_clarin.ipynb first.")
+            "Run `sspx download clarin <ParlaSpeech-LANG-v4>` first.")
 
 if cfg.test_mode:
     udp.banner("🧪 TEST MODE", char="-")
@@ -226,21 +149,6 @@ def audio_bucket(raw_audio: str | None, stem: str) -> str:
         return stem.rsplit("_", 1)[0]
     return stem[:2] if len(stem) >= 2 else "misc"
 
-
-# %% [markdown]
-# ---
-#
-# ## 2. Recipe registry
-#
-# A *recipe* is an instance-shape: `(unit × cut × instance|frame)`. Multiple label
-# keys can live in one recipe — task type is a downstream parameter, not a reason
-# to split files. This mirrors the `TARGETS` dict in `utils_instance_train.py`
-# (chapter 4).
-#
-# `requires` gates corpus-specific tiers (e.g. `primary_stress` is HR/RS only) so a
-# recipe fails loudly on a corpus that lacks them rather than emitting garbage.
-
-# %%
 def build_recipes(OUT_DIR: str, l: str, v: str) -> dict:
     # Output JSONLs carry the corpus version so a v3 run and a v4 run do not
     # silently clobber each other in data/processed_jsonl/. Every downstream
@@ -273,30 +181,14 @@ def build_recipes(OUT_DIR: str, l: str, v: str) -> dict:
         #   (vowel / vowel+nasal / nasal / other / NA). Needs annotator. unit="event".
     }
 
-
-# %% [markdown]
-# ---
-#
-# ## 3. Locate the JSONL
-
-# %%
 def locate_jsonl(ctx: dict) -> Path:
     p = PROJECT_ROOT / ctx["jsonl_path"]
     if not p.exists():
         raise FileNotFoundError(
-            f"JSONL not found: {p}\nRun 10_download_data_clarin.ipynb for {ctx['DATASET']} first.")
+            f"JSONL not found: {p}\nRun `sspx download clarin {ctx['DATASET']}` first.")
     print(f"✅ {p.relative_to(PROJECT_ROOT)}  ({p.stat().st_size/1e6:.0f} MB)")
     return p
 
-
-# %% [markdown]
-# ---
-#
-# ## 4. Preflight — peek at one record
-#
-# Confirms which tiers this language actually has (sentiment/words/`_align` vary).
-
-# %%
 def preflight(jsonl_path: Path) -> None:
     with open(jsonl_path, encoding="utf-8") as f:
         ex = json.loads(f.readline())
@@ -308,21 +200,6 @@ def preflight(jsonl_path: Path) -> None:
           f"| words={'words' in ex} | aligns={'words_align' in ex} "
           f"| stress={'primary_stress' in ex}")
 
-
-# %% [markdown]
-# ---
-#
-# ## 5. Parse — build canonical records
-#
-# One canonical record per utterance, carrying **every** label key. `None` means
-# "not available for this utterance" (FP inference failed, or gender `"-"`); the
-# trainer drops `None` per-task, so one failed tier never costs the others.
-#
-# Keeps the `words` tier (needed for word-level recipes). `words_align` (HR/RS
-# only) is captured as scratch for the `word_frame` recipe and stripped on
-# write; `chars_align` is bulky and unused — kept commented in the parser.
-
-# %%
 def gender_label(si):
     g = si.get("Speaker_gender")
     return g if g in ("M", "F") else None   # "-"/missing → None (dropped per-task)
@@ -392,13 +269,6 @@ def parse_records(ctx: dict, jsonl_path: Path) -> list[dict]:
     print(f"  parsed {n_total} lines  kept {len(records)}  dropped(short) {n_short}")
     return records
 
-
-# %% [markdown]
-# ---
-#
-# ## 6. Stats
-
-# %%
 def print_stats(records: list[dict]) -> None:
     gender = Counter(r["labels"]["speaker_gender"] for r in records)
     fp_known = [r for r in records if r["labels"]["filled_pause_present"] is not None]
@@ -411,33 +281,11 @@ def print_stats(records: list[dict]) -> None:
               f"present: {n_fp_pos} ({100*n_fp_pos/len(fp_known):.1f}%)")
     print(f"  sentiment logits: {sent_known}")
 
-
-# %% [markdown]
-# ---
-#
-# ## 7. Assign splits — grouped by speaker
-#
-# Deterministic; the same speaker always lands in the same split, so no speaker
-# leaks between train/dev/test.
-
-# %%
 def do_splits(records: list[dict]) -> None:
     udp.assign_splits(records, ratios=cfg.split_ratios,
                       group_key=cfg.split_group, seed=cfg.split_seed, overwrite=True)
     print(f"  splits: {udp.split_summary(records)}")
 
-
-# %% [markdown]
-# ---
-#
-# ## 8. Convert FLAC → WAV
-#
-# Whole-file convert via `utils_audio_splitter`. The basename-index resolver finds
-# each FLAC regardless of `partX/` nesting; the index is cached so re-runs skip the
-# scan. Unresolved records are dropped. Prints where the cut audio landed; per-lang
-# stats only when something was missing/failed/skipped.
-
-# %%
 def convert_audio(ctx: dict, records: list[dict]) -> list[dict]:
     WAV_DIR = ctx["WAV_DIR"]
     if not cfg.convert_audio:
@@ -457,15 +305,6 @@ def convert_audio(ctx: dict, records: list[dict]) -> list[dict]:
     print(msg)
     return records
 
-
-# %% [markdown]
-# ---
-#
-# ## 9. Frame label helper
-#
-# 50 Hz binary sequence from the `filled_pauses` intervals.
-
-# %%
 def compute_frame_labels(filled_pauses, dur, hz):
     n = round(dur * hz)
     labels = [0] * n
@@ -570,18 +409,6 @@ def build_word_frame_rows(r, hz):
         })
     return rows
 
-
-# %% [markdown]
-# ---
-#
-# ## 10. Write recipe JSONLs
-#
-# `utterance_instance` carries the scalar labels. `utterance_frame` carries the
-# 50 Hz `filled_pause` sequence and only includes utterances where FP inference
-# succeeded. `word_frame` expands each utterance into one record per primary-
-# stress-annotated word. All scratch fields are stripped from every output.
-
-# %%
 def build_instance(r):
     out = {k: r[k] for k in ("instance_id", "dataset", "file_id",
                              "audio_path", "speaker", "text", "split")}
@@ -639,13 +466,6 @@ def write_recipes(ctx: dict, records: list[dict]) -> dict:
         print(f"  ✅ {name}: {n} → {spec['out']}")
     return written
 
-
-# %% [markdown]
-# ---
-#
-# ## 11. Sanity checks
-
-# %%
 def cleanup_unpacked(ctx: dict, written: dict) -> None:
     """Delete the unpacked JSONL + FLAC trees + the stale audio-index cache.
 
@@ -703,16 +523,6 @@ def sanity(ctx: dict, written: dict) -> None:
             null_wav = sum(1 for r in rows if not r.get("audio_path"))
             print(f"       filled_pause_present: {dict(present)}  | audio_path null: {null_wav}")
 
-
-# %% [markdown]
-# ---
-#
-# ## 12. Run — all languages
-#
-# One pass per language; each is parsed, split, converted, and written before the
-# next, so records don't accumulate across languages.
-
-# %%
 summary = {}
 for LANG in LANGS:
     udp.banner(f"▶  {LANG}", char="=")
@@ -737,17 +547,6 @@ for lng, w in summary.items():
 
 mark("end")
 
-
-# %% [markdown]
-# ---
-#
-# ## Timing
-#
-# Per-stage wall-clock, each stage measured as the delta from the previous
-# mark, plus a total. Prints whatever marks exist, so a partial run still
-# reports cleanly.
-
-# %%
 def print_stage_breakdown(times: dict[str, float]) -> None:
     items = list(times.items())
     if not items:
@@ -767,19 +566,3 @@ def print_stage_breakdown(times: dict[str, float]) -> None:
     print(f"  {'TOTAL':<{width}}  {mmss(items[-1][1] - items[0][1])}")
 
 print_stage_breakdown(STAGE_TIMES)
-
-
-# %% [markdown]
-# ---
-#
-# ## Next
-#
-# - **Chapter 2** — `20_explore_dataset.ipynb` at any of the emitted JSONLs
-#   (data analysis: label balance, duration, speaker coverage).
-# - **Chapter 3** — `31`/`32` mint/annotate filled-pause sets (ParlaSpeech FP
-#   labels are weakly auto-detected; chapter 3 produces the hand-annotated set).
-# - **Chapter 4** — `41`/`42` train on `..._utterance_instance.jsonl` via the
-#   ParlaSpeech presets in `utils_instance_train.py`'s `TARGETS` registry
-#   (gender, filled-pause presence/count, sentiment, age).
-# - **Chapter 5** — `51` trains the frame head on `..._utterance_frame.jsonl`
-#   (filled-pause frames) and `..._word_frame.jsonl` (primary stress, HR/RS).

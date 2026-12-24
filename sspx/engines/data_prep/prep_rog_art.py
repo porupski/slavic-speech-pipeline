@@ -1,73 +1,9 @@
-# ---
-# jupyter:
-#   jupytext:
-#     formats: ipynb,py:percent
-#     text_representation:
-#       extension: .py
-#       format_name: percent
-#       format_version: '1.3'
-#       jupytext_version: 1.19.5
-#   kernelspec:
-#     display_name: Python (ssp)
-#     language: python
-#     name: ssp
-# ---
-
-# %% [markdown]
-# # Prep ROG-Art — chapter 1
-#
-# Parse ROG-Art EXB files into the canonical JSONL. **Two outputs** from one pass:
-#
-# 1. **`rog_instance.raw.jsonl`** — one record per `colloq` segment.
-#    Carries `sentiment`, `dialogue_act_*`, and now `filled_pause_present` (binary, derived from `vocalDisfluency`).
-#    `audio_path` is the *predicted* future cut-WAV location; `audio_splitter.ipynb` actually creates the cuts and produces the final `rog_instance.jsonl`.
-#
-# 2. **`rog_frame.raw.jsonl`** — one record per source WAV.
-#    Carries `labels.filled_pause` as a **50 Hz frame sequence** covering the whole file.
-#    `audio_path` points at a 16 kHz mono normalized copy of the source (created by this notebook in the final cell).
-#    Chapter 4 (`train_frame.ipynb`) consumes this directly — no splitter step.
-#
-# **Inputs**
-# - `data/unpacked/ROG/ROG/ROG/ROG-Art/EXB/*.exb` — annotation files (the triple-nested `ROG/ROG/ROG` matches the layout the ZIP unpacks into)
-# - `data/unpacked/ROG/ROG-Art.wav/ROG/ROG-Art/WAV/*.wav` — source 44.1 kHz mono WAVs
-#
-# **Why two outputs, one notebook?** The EXB pass is expensive and the tier-stitching logic is shared. We do it once and emit both flavors. Chapter 3 reads the instance JSONL, chapter 4 reads the frame JSONL — same canonical schema.
-#
-# **What this notebook does NOT do**
-# - Cut per-instance audio. That's `audio_splitter.ipynb`'s job (currently only configured for ROG-Dialog; generalizing it to ROG-Art is a follow-up).
-# - Choose a target label. All labels are written; the trainer picks one via `cfg.label_key`.
-#
-# ---
-#
-# ## 0. Setup
-
-# %%
-import sys
 from pathlib import Path
 
-HERE = Path.cwd()
-if HERE.name != "1_data_prep":
-    candidate = HERE / "1_data_prep"
-    if candidate.exists():
-        HERE = candidate
-sys.path.insert(0, str(HERE))
-
-import utils_dataprep as udp
+from sspx.engines.data_prep import utils_dataprep as udp
 PROJECT_ROOT = udp.PROJECT_ROOT
 print(f"PROJECT_ROOT = {PROJECT_ROOT}")
 
-# %% [markdown]
-# ---
-#
-# ## 1. Config
-#
-# All knobs at the top. `test_mode=True` runs against the first few EXBs only — and for the frame output, caps each record to the first `test_max_seconds` of audio so verification finishes in seconds.
-#
-# **The path glob.** ROG.zip unpacks into `ROG/ROG/ROG/ROG-Art/`. The original glob assumed one fewer level — that's why the default in the previous version of this notebook missed everything. Fixed.
-#
-# **The tier list.** `include_tiers` declares every tier category we pull from the EXBs. The preflight cell below lists *all* tier categories present across your files — copy interesting ones from there into this list and re-run.
-
-# %%
 from dataclasses import dataclass, field
 
 @dataclass
@@ -150,17 +86,6 @@ del _sspx_os
 
 print(cfg)
 
-# %% [markdown]
-# TODO: fix test mode: does only first cut of the first two audios, then the full run fails on them because they "exist"
-
-# %% [markdown]
-# ---
-#
-# ## 2. Find input EXB files
-#
-# Glob the unpacked directory. If you get zero hits, either the ROG ZIP isn't unpacked yet, or the glob doesn't match your layout — adjust `cfg.exb_glob`.
-
-# %%
 exb_files = sorted(PROJECT_ROOT.glob(cfg.exb_glob))
 print(f"Found {len(exb_files)} EXB files matching {cfg.exb_glob}")
 if cfg.test_mode:
@@ -178,16 +103,6 @@ if not exb_files:
         "Run download_data.ipynb with dataset='ROG' first, then check the glob path."
     )
 
-# %% [markdown]
-# ---
-#
-# ## 3. Preflight — what tier categories exist?
-#
-# Scan every EXB and report which tier categories appear where (and in which subcorpus). **This is the source of truth for `cfg.include_tiers`** — if you spot a category here you'd like to keep, add it to the Config and re-run.
-#
-# For ROG: `vocalDisfluency` is the tier we care about for filled-pause work. Its event texts are values like `filledPause`, `silentPause`, `lengthening`.
-
-# %%
 from lxml import etree
 from collections import Counter, defaultdict
 
@@ -254,19 +169,6 @@ if disfluency_value_counter:
         flag += "  ←  in frame_label_targets" if any(v in vs for vs in cfg.frame_label_targets.values()) else ""
         print(f"  {v:25s} {n:6d}{flag}")
 
-# %% [markdown]
-# ---
-#
-# ## 4. EXB parsing primitives
-#
-# ROG-specific helpers; if a second EXB-based dataset shows up later, we lift them out into a shared module. Until then they live here.
-#
-# Structure recap:
-# - `<common-timeline>` — list of `<tli id="..." time="seconds"/>`. Timeline IDs are mixed style (some look like `<file>.tNNN.wM`, some like `TN`); all that matters is that we map id → seconds.
-# - One or more `<tier>` blocks per `(speaker, category)`. Each contains `<event start="..." end="...">text</event>` items.
-# - Most ROG-Art files are single-speaker. ROG-Dialog has multiple — we union across speakers downstream.
-
-# %%
 from lxml import etree
 from collections import Counter
 
@@ -360,20 +262,6 @@ if exb_files:
     for cat, intervals in parsed["tiers"].items():
         print(f"  {cat:35s} {len(intervals):5d} intervals")
 
-
-# %% [markdown]
-# ---
-#
-# ## 5. Stitching tiers into per-segment records (instance flavor)
-#
-# ROG's tiers split into two groups:
-#
-# 1. **Aligned tiers** (`colloq`, `norm`, `dialogueActsIso*`) — share exact spans for the same speaker. Join on `(start_t, end_t, speaker)`.
-# 2. **Overlap tiers** (`sentimentCurated`, `sentimentAnnotated`, `vocalDisfluency`) — have their own spans that contain or overlap colloq spans.
-#
-# Result: one record per colloq segment with every available label attached. **New here**: `filled_pause_present` (binary, derived from `vocalDisfluency` overlap with `cfg.disfluency_instance_targets`).
-
-# %%
 def _make_key(interval):
     s, e, sp = interval.get("start_t"), interval.get("end_t"), interval.get("speaker")
     if s is None or e is None:
@@ -473,18 +361,6 @@ if exb_files:
         print("\nFirst segment:")
         print(_json.dumps(segs[0], ensure_ascii=False, indent=2))
 
-# %% [markdown]
-# ---
-#
-# ## 6. Building the frame-level label sequence
-#
-# For each EXB we produce **one frame record per file**, with a per-frame label sequence at `cfg.frame_rate_hz` (default 50 Hz) covering the whole audio. We union across speakers — frame *t* is 1 if *any* speaker has a matching disfluency event spanning that frame.
-#
-# Mapping a continuous span `[start_t, end_t]` to discrete frames: frame *t* covers `[t/50, (t+1)/50)` seconds. We mark frame *t* as 1 if the span has any overlap with that frame's time window. Robust to off-by-one at boundaries.
-#
-# The frame record carries `frame_rate_hz` so chapter 4's hard-fail validator passes.
-
-# %%
 import math
 
 
@@ -583,15 +459,6 @@ if exb_files:
             n_pos = sum(seq)
             print(f"  labels.{k}: len={len(seq)}, positive_frames={n_pos} ({100*n_pos/max(1,len(seq)):.1f}%)")
 
-
-# %% [markdown]
-# ---
-#
-# ## 7. Map instance segments to canonical JSONL
-#
-# Take stitched segments and emit canonical-JSONL dicts. New label keys this version: `filled_pause_present`, `disfluency_count`.
-
-# %%
 def to_canonical_instance(segment: dict, cfg: Config) -> dict:
     speaker = segment["speaker"]
     file_id = segment["file_id"]
@@ -654,16 +521,6 @@ if exb_files and segs:
     import json as _json
     print(_json.dumps(sample, ensure_ascii=False, indent=2))
 
-# %% [markdown]
-# ---
-#
-# ## 8. Run over all files (single EXB pass, two outputs)
-#
-# Process every EXB once. From each file we emit:
-# - N instance records (one per colloq segment) → `instance_records`
-# - 1 frame record (or 0 if no duration could be determined) → `frame_records`
-
-# %%
 instance_records: list[dict] = []
 frame_records: list[dict] = []
 file_stats = []
@@ -709,16 +566,6 @@ for exb_path in exb_files:
 
 print(f"\nTotals: {len(instance_records)} instance records, {len(frame_records)} frame records")
 
-# %% [markdown]
-# ---
-#
-# ## 9. Clean + validate
-#
-# `udp.clean` drops invalid records, dedupes by `instance_id`, drops empty-text records (instance only — frame records have no `text`).
-#
-# Then a strict full-validation pass for visibility.
-
-# %%
 # Instance: standard cleaning
 instance_records = udp.clean(instance_records, require_text=True, verbose=True)
 before = len(instance_records)
@@ -747,14 +594,6 @@ n_tot, n_val, errs = udp.validate_jsonl(frame_records, max_report=5)
 print(f"  {n_val}/{n_tot} valid")
 for e in errs: print(f"    - {e}")
 
-# %% [markdown]
-# ---
-#
-# ## 10. Assign splits — grouped by `file_id` so no recording leaks
-#
-# Both JSONLs use the same `file_id`-based grouping, with the **same seed**. So a given source file ends up in the same split across both flavors — handy for sanity-checking downstream.
-
-# %%
 SPLIT_SEED = "rog-art-prep-v1"
 
 udp.assign_splits(
@@ -791,14 +630,6 @@ for fid in inst_split:
         print(f"⚠️  {fid}: instance={inst_split[fid]}, frame={frame_split[fid]} — should not happen")
 print("✅ instance and frame splits agree on shared file_ids")
 
-# %% [markdown]
-# ---
-#
-# ## 11. Label distribution peek
-#
-# Just so we can see what we've got. Real sniffing happens in chapter 2.
-
-# %%
 from collections import Counter
 
 def show_label(records, key):
@@ -828,15 +659,6 @@ for key in cfg.frame_label_targets:
         print(f"  {key}: per-file positive frames: min={min(totals)}, "
               f"max={max(totals)}, sum={sum(totals)} (across {len(totals)} files)")
 
-
-# %% [markdown]
-# ---
-#
-# ## 12. Write both JSONLs
-#
-# Test mode prefixes outputs with `test_` so we don't pollute real outputs.
-
-# %%
 def maybe_test_prefix(path: Path, test_mode: bool) -> Path:
     return path.with_name("test_" + path.name) if test_mode else path
 
@@ -855,18 +677,6 @@ assert len(udp.read_jsonl(inst_out))  == n_inst
 assert len(udp.read_jsonl(frame_out)) == n_frame
 print("✅ roundtrip OK for both")
 
-# %% [markdown]
-# ---
-#
-# ## 13. Normalize source WAVs to 16 kHz mono (one-time, for the frame model)
-#
-# Chapter 4 reads the WAV pointed at by each frame record's `audio_path`. We do the 44.1 → 16 kHz mono conversion **once, here**, into `data/processed_audio/ROG-Art-Full/<file_id>.wav`. Skip-if-exists by default, so re-runs are cheap.
-#
-# In test mode each WAV is truncated to `cfg.test_max_seconds` to keep verification fast. Real runs convert the whole file.
-#
-# If a WAV is already 16 kHz mono on disk (unlikely for ROG-Art, but possible), the resampler is a no-op and we still copy to keep the path layout uniform.
-
-# %%
 from pathlib import Path
 import soundfile as sf
 
@@ -927,16 +737,6 @@ for r in frame_records:
 
 print(f"\nDone. converted={n_done}  skipped_existing={n_skipped}  missing_source={n_missing}")
 
-# %% [markdown]
-# ---
-#
-# ## 14. Sanity: frame label length matches the normalized WAV duration
-#
-# Per-record check that the label sequence length matches the audio duration to within one frame. If anything's off here, chapter 4 will hard-fail on the same record — better to catch it now.
-#
-# (In test mode we capped both audio and labels to `test_max_seconds`, so they line up by construction.)
-
-# %%
 import soundfile as sf
 
 mismatches = []
@@ -956,14 +756,3 @@ else:
     print(f"⚠️  {len(mismatches)} mismatch(es):")
     for fid, key, l_seq, l_aud in mismatches[:10]:
         print(f"  {fid}  {key}: labels={l_seq}  audio_frames={l_aud}")
-
-# %% [markdown]
-# ---
-#
-# ## Next
-#
-# - **Chapter 2** — point `sniff_dataset.ipynb` at either JSONL to look at distributions.
-# - **Chapter 3 (instance models)** — load `rog_instance.raw.jsonl` (well, the cut version after running `audio_splitter.ipynb`), set `label_key="filled_pause_present"` or `"sentiment"` or whatever.
-# - **Chapter 4 (frame model)** — load `rog_frame.raw.jsonl`, set `label_key="filled_pause"`. The frame WAVs created in cell 13 are at the path each record's `audio_path` points at, so chapter 4 reads them directly with no further prep.
-#
-# Currently the audio splitter (`audio_splitter.ipynb`) is configured only for ROG-Dialog. Generalizing it to ROG-Art is a small follow-up before training instance models on this corpus.

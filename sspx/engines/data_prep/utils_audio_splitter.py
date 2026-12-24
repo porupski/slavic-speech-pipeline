@@ -53,7 +53,7 @@ from functools import partial
 from pathlib import Path
 from typing import Callable
 
-import utils_dataprep as udp
+from sspx.engines.data_prep import utils_dataprep as udp
 
 # A resolver maps one record to its source audio (+ optional slice), or None
 # if the source can't be found (record then gets dropped).

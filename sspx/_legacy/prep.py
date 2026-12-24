@@ -1,27 +1,30 @@
-"""sspx._legacy.prep — dispatch to the chapter-1 prep scripts.
+"""sspx._legacy.prep — dispatch to the prep engines under sspx.engines.data_prep.
 
-version:  2026-12-22 14:20
+version:  2026-12-24
 author:   Ivan Porupski
-changed:  Chunk 7 — wires the shim. Maps dataset keys to script paths,
-          runs them via subprocess with SSPX_MODE in the environment.
-          No-mode scripts (11d) warn and run full; 11e has a stub test_mode.
+changed:  Chunk 14.4 — resolves engine entry-points via importlib.resources,
+          so the dispatcher works for both a repo clone and a wheel install.
+          Still runs each engine as a subprocess with SSPX_MODE in env.
+          No-mode scripts (ps-bench-v1) warn and run full; ps-bench-v3 has a
+          stub test_mode.
 """
 from __future__ import annotations
 
 import os
 import subprocess
 import sys
+from importlib.resources import files
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-CHAPTER_DIR = REPO_ROOT / "1_data_prep"
+ENGINE_PKG = files("sspx.engines.data_prep")
 
 DATASET_SCRIPTS: dict[str, Path] = {
-    "rog-art":      CHAPTER_DIR / "11a_prep_ROG-art.py",
-    "rog-dia":      CHAPTER_DIR / "11b_prep_ROG-dia.py",
-    "parlaspeech":  CHAPTER_DIR / "11c_prep_parlaspeech.py",
-    "ps-bench-v1":  CHAPTER_DIR / "11d_get_prep_parlaspeech_benchmark_v1.py",
-    "ps-bench-v3":  CHAPTER_DIR / "11e_get_prep_parlaspeech_benchmark_v3.py",
+    "rog-art":      Path(str(ENGINE_PKG / "prep_rog_art.py")),
+    "rog-dia":      Path(str(ENGINE_PKG / "prep_rog_dia.py")),
+    "parlaspeech":  Path(str(ENGINE_PKG / "prep_parlaspeech.py")),
+    "ps-bench-v1":  Path(str(ENGINE_PKG / "prep_parlaspeech_benchmark_v1.py")),
+    "ps-bench-v3":  Path(str(ENGINE_PKG / "prep_parlaspeech_benchmark_v3.py")),
 }
 
 # Scripts that honor SSPX_MODE=test. The others get a warning and run full.
@@ -39,7 +42,7 @@ def run_prep(key: str, *, mode: str = "full") -> int:
     if key not in DATASET_SCRIPTS:
         raise ValueError(f"Unknown dataset key {key!r}. Valid keys: {dataset_keys()}")
     script = DATASET_SCRIPTS[key]
-    if not script.exists():
+    if not script.is_file():
         raise FileNotFoundError(f"prep script not found: {script}")
 
     if mode == "test" and key not in MODE_AWARE:

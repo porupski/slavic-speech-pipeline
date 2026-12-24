@@ -1,69 +1,9 @@
-# ---
-# jupyter:
-#   jupytext:
-#     formats: ipynb,py:percent
-#     text_representation:
-#       extension: .py
-#       format_name: percent
-#       format_version: '1.3'
-#       jupytext_version: 1.19.5
-#   kernelspec:
-#     display_name: ssp
-#     language: python
-#     name: python3
-# ---
-
-# %% [markdown]
-# # Prep ROG-Dialog — chapter 1
-#
-# Convert ROG-Dialog EXB files into the canonical JSONL **and** cut the
-# per-segment 16 kHz mono WAVs in one pass, using `utils_audio_splitter`.
-#
-# **Input**
-# - `data/unpacked/ROG-Dialog/ROG-Dialog/...` — annotation files from `ROG-Dialog.zip`
-#   - `.exb` files (EXMARaLDA Partitur Editor format, the source we parse here)
-#   - These contain: speaker tiers (`colloq`, `norm`), dialogue act tiers (`dialogueActsIsoDimension`, `dialogueActsIsoFunction`), and sentiment tiers (`sentimentCurated`, `sentimentAnnotated`).
-# - `data/unpacked/ROG-Dialog/ROG-Dialog_audio/...` — the session WAVs. The splitter
-#   indexes this tree by stem (matched against each record's `metadata.source_file`)
-#   and slices with the record's own `start_t` / `end_t`.
-#
-# **Output**
-# - `data/processed_audio/ROG-Dialog/{file_id}_{speaker}_{start}_{end}.wav` —
-#   one 16 kHz mono PCM-16 WAV per segment.
-# - `data/processed_jsonl/rog_dialog_instance.jsonl` — one canonical-JSONL line per
-#   `colloq` segment whose WAV was cut (records whose source audio could not be
-#   resolved are dropped). `audio_path` points at the file that now exists.
-#
-# **What this notebook does NOT do**
-# - Choose a target label (sentiment vs. dialogue act vs. ...). All labels are written into the `labels` dict; the trainer picks one via its config.
-#
-# ---
-#
-# ## 0. Setup
-
-# %%
-import sys
 from pathlib import Path
 
-HERE = Path.cwd()
-if HERE.name != "1_data_prep":
-    candidate = HERE / "1_data_prep"
-    if candidate.exists():
-        HERE = candidate
-sys.path.insert(0, str(HERE))
-
-import utils_dataprep as udp
+from sspx.engines.data_prep import utils_dataprep as udp
 PROJECT_ROOT = udp.PROJECT_ROOT
 print(f"PROJECT_ROOT = {PROJECT_ROOT}")
 
-# %% [markdown]
-# ---
-#
-# ## 1. Config
-#
-# All knobs are here. Run with `test_mode=True` first to process a handful of files end-to-end.
-
-# %%
 from dataclasses import dataclass
 
 @dataclass
@@ -139,14 +79,6 @@ WANTED_CATEGORIES = [
     "sentimentCurated", "sentimentAnnotated",
 ]
 
-# %% [markdown]
-# ---
-#
-# ## 2. Find input EXB files
-#
-# We glob the unpacked ROG-Dialog folder. If nothing turns up, you probably haven't run `download_data.ipynb` yet, or the unpacked layout is different from what we expect — check the path the glob is hitting.
-
-# %%
 exb_files = sorted((PROJECT_ROOT).glob(cfg.exb_glob))
 print(f"Found {len(exb_files)} EXB files matching {cfg.exb_glob}")
 if cfg.test_mode:
@@ -164,14 +96,6 @@ if not exb_files:
         "Run download_data.ipynb with dataset='ROG-Dialog' first, then re-check the glob path."
     )
 
-# %% [markdown]
-# ---
-#
-# ## 3. Preflight: which tiers exist across all files?
-#
-# ROG-Dialog carries sentiment and dialogue-act annotations on all files. This cell confirms that and shows which categories are present. If `sentimentCurated` or the dialogue-act tiers show 0 files, something is wrong with the glob or the unpacked layout.
-
-# %%
 from lxml import etree
 from collections import Counter, defaultdict
 
@@ -222,19 +146,6 @@ else:
     for c in missing:
         print(f"  \u26a0\ufe0f  {c}")
 
-# %% [markdown]
-# ---
-#
-# ## 4. EXB parsing primitives
-#
-# These are EXB-format helpers shared in spirit with `prep_ROG.ipynb`. ROG-Dialog EXBs follow the same EXMARaLDA structure:
-# - A `<timeline>` block maps TLI ids to seconds.
-# - Multiple `<tier>` blocks per speaker and category.
-# - Each tier contains `<event start=".." end="..">text</event>` items.
-#
-# ROG-Dialog is a dialogue corpus so each EXB file will contain tiers for **multiple speakers** (unlike ROG-Art monologues). The speaker-scoped tier structure handles this naturally — we collect events per `(start_t, end_t, speaker)` key.
-
-# %%
 from lxml import etree
 from collections import Counter
 
@@ -315,20 +226,6 @@ if exb_files:
     for cat, intervals in tiers.items():
         print(f"  {cat:35s} {len(intervals):5d} intervals")
 
-
-# %% [markdown]
-# ---
-#
-# ## 5. Stitching tiers into per-segment records
-#
-# ROG-Dialog's six tiers split into two groups:
-#
-# 1. **Aligned tiers** (`colloq`, `norm`, `dialogueActsIsoDimension`, `dialogueActsIsoFunction`) — these share exact time spans for the same speaker. We join them on `(start_t, end_t, speaker)`.
-# 2. **Overlap tiers** (`sentimentCurated`, `sentimentAnnotated`) — these have their own boundaries that *contain* one or more `colloq` segments. We find which sentiment interval each `colloq` segment falls inside.
-#
-# The result is one record per `colloq` segment, with every available label attached.
-
-# %%
 def _make_key(interval):
     s, e, sp = interval.get("start_t"), interval.get("end_t"), interval.get("speaker")
     if s is None or e is None:
@@ -392,19 +289,6 @@ if exb_files:
         print("First segment:")
         print(_json.dumps(segs[0], ensure_ascii=False, indent=2))
 
-
-# %% [markdown]
-# ---
-#
-# ## 6. Mapping to canonical JSONL records
-#
-# Take the stitched segments and emit canonical-JSONL dicts:
-# - `instance_id` via `udp.make_instance_id`
-# - `audio_path` predicted (the splitter will create this file later)
-# - `labels` dict carries everything we extracted
-# - `metadata` dict carries speaker info and source provenance
-
-# %%
 def to_canonical(segment: dict, cfg: Config) -> dict:
     speaker = segment["speaker"]
     file_id = segment["file_id"]
@@ -468,14 +352,6 @@ if exb_files:
     import json as _json
     print(_json.dumps(sample, ensure_ascii=False, indent=2))
 
-# %% [markdown]
-# ---
-#
-# ## 7. Run over all files
-#
-# Process every EXB, stitch, map to canonical, accumulate.
-
-# %%
 records = []
 file_stats = []
 
@@ -499,14 +375,6 @@ print(f"\nTotal records before cleaning: {len(records)}")
 print(f"Of those: with sentiment    = {sum(s['n_with_sentiment'] for s in file_stats)}")
 print(f"          with dialogue act = {sum(s['n_with_dialogue_act'] for s in file_stats)}")
 
-# %% [markdown]
-# ---
-#
-# ## 8. Clean and validate
-#
-# `udp.clean` runs the standard pipeline: drop invalid records, drop duplicates by `instance_id`, drop entries with empty text. We do NOT drop by missing label here — that's the trainer's job at load time (it knows which `label_key` it wants).
-
-# %%
 records = udp.clean(records, require_text=True, verbose=True)
 
 # Filter by min text length too
@@ -522,14 +390,6 @@ if errs:
     for e in errs:
         print(f"  - {e}")
 
-# %% [markdown]
-# ---
-#
-# ## 9. Assign splits
-#
-# Splits are deterministic (md5 over file_id) and grouped by file_id so no recording leaks across train/dev/test.
-
-# %%
 udp.assign_splits(records, ratios=cfg.split_ratios, group_key="file_id", overwrite=True)
 counts = udp.split_summary(records)
 print(f"Split counts: {counts}")
@@ -543,14 +403,6 @@ print(f"Files with leakage across splits: {len(leaks)}")
 assert not leaks, f"split leakage detected: {leaks}"
 print("\u2705 no split leakage")
 
-# %% [markdown]
-# ---
-#
-# ## 10. Label distributions (quick peek)
-#
-# Unlike ROG-Art, ROG-Dialog should have non-empty sentiment and dialogue-act distributions here. If everything is still `None`, check the preflight output in cell 3 and inspect a raw EXB.
-
-# %%
 from collections import Counter
 
 def show_label(records, key):
@@ -564,21 +416,7 @@ show_label(records, "sentiment")
 show_label(records, "dialogue_act_function")
 show_label(records, "dialogue_act_dimension")
 
-# %% [markdown]
-# ---
-#
-# ## 11. Cut per-segment WAVs via `utils_audio_splitter`
-#
-# A stem-scan resolver indexes `audio_source_dir` by WAV stem; records are
-# looked up via `metadata.source_file` (the `.exb` filename, whose stem matches
-# the session WAV). Each record's absolute `start_t` / `end_t` are the slice
-# bounds. Records the resolver can't match are dropped.
-#
-# Sequential + LRU (`num_workers=0`) is the right default here: many segments
-# share one session WAV, so the cache pays for itself.
-
-# %%
-import utils_audio_splitter as uas
+from sspx.engines.data_prep import utils_audio_splitter as uas
 
 if cfg.cut_audio:
     resolver = uas.make_stem_scan_resolver(
@@ -593,12 +431,6 @@ if cfg.cut_audio:
 else:
     print(f"cut_audio=False — assuming WAVs under {cfg.processed_audio_subdir}")
 
-# %% [markdown]
-# ---
-#
-# ## 12. Write the canonical JSONL
-
-# %%
 out_path = PROJECT_ROOT / cfg.output_jsonl
 if cfg.test_mode:
     # Don't pollute real outputs in test mode
@@ -611,17 +443,3 @@ print(f"✅ wrote {n_written} records to {out_path.relative_to(PROJECT_ROOT)}")
 roundtripped = udp.read_jsonl(out_path)
 assert len(roundtripped) == n_written
 print(f"✅ round-trip read confirms {len(roundtripped)} records")
-
-# %% [markdown]
-# ---
-#
-# ## Next
-#
-# Point `2_data_analysis/sniff_dataset.py` at `rog_dialog_instance.jsonl` to
-# inspect label distributions. For training, set `classification.target` in
-# `4_instance_models/4_config.json` to one of the `rog_dia_*` presets
-# (`sentiment`, `sentiment_annotated`, `dialogue_act_dimension`,
-# `dialogue_act_function`) and run `run_41_classification.py`.
-#
-# If sentiment or dialogue-act coverage looks unexpectedly low, open a raw EXB
-# in EXMARaLDA — the source is the ground truth, not this notebook.

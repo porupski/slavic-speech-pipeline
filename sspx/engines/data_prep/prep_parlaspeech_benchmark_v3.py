@@ -1,46 +1,3 @@
-# ---
-# jupyter:
-#   jupytext:
-#     formats: ipynb,py:percent
-#     text_representation:
-#       extension: .py
-#       format_name: percent
-#       format_version: '1.3'
-#       jupytext_version: 1.19.5
-#   kernelspec:
-#     display_name: ssp
-#     language: python
-#     name: python3
-# ---
-
-# %% [markdown]
-# # Prep ParlaSpeech-HR benchmark **v3** — chapter 1 (variant e)
-#
-# Pull the ParlaSpeech-HR benchmark v3 from **Hugging Face** and emit canonical pipeline
-# JSONLs — **one file per task**. The benchmark's splits are *per-task* (the same utterance
-# can be `gender/train` and `age/dev`), so we write one small file per task; within each,
-# the canonical shape holds and `31`/`32` consume it unchanged.
-#
-# **What changed vs. the old flow:** the source is `load_dataset("porupski/ParlaSpeech-HR-benchmark_v3")`
-# instead of a local `.jsonl` + `audio/` folder. Audio bytes come inline in the parquet;
-# we write them to disk as 16 kHz PCM_16 WAVs so `audio_path` in the emitted JSONL still
-# points at a real file on disk — identical schema, identical downstream contract.
-#
-# **Tasks emitted** (each → `parlaspeech_hr_bench_v3_<task>.jsonl`):
-#
-# | task | label_key | type |
-# |---|---|---|
-# | `gender` | `speaker_gender` | classification (M/F) |
-# | `speaker_id` | `speaker_name` | classification (50-class) |
-# | `power_status` | `power_status` | classification (Coalition/Opposition) |
-# | `age` | `speaker_age` | regression (years at recording) |
-# | `orientation` | `orientation` | regression (−3 … +3) |
-#
-# ---
-#
-# ## 0. Setup
-
-# %%
 import time
 
 STAGE_TIMES: dict[str, float] = {}
@@ -49,25 +6,11 @@ def mark(stage: str) -> None:
 
 mark("start")
 
-import sys
-from pathlib import Path
-
-HERE = Path.cwd()
-if HERE.name != "1_data_prep":
-    candidate = HERE / "1_data_prep"
-    if candidate.exists():
-        HERE = candidate
-sys.path.insert(0, str(HERE))
-
-import utils_dataprep as udp
+from sspx.engines.data_prep import utils_dataprep as udp
 
 PROJECT_ROOT = udp.PROJECT_ROOT
 print(f"PROJECT_ROOT = {PROJECT_ROOT}")
 
-# %% [markdown]
-# Standard imports.
-
-# %%
 import io
 from collections import Counter, defaultdict
 from dataclasses import dataclass
@@ -94,23 +37,6 @@ def read_audio_bytes(entry: dict) -> tuple[np.ndarray, int]:
         arr, sr = sf.read(entry["path"])
     return arr, int(sr)
 
-# %% [markdown]
-# ---
-#
-# ## 1. Config
-#
-# - `hf_repo` — where the benchmark lives on HF. Cached under `~/.cache/huggingface/`.
-# - `audio_dir` — where to write the extracted WAVs. Layout: `<audio_dir>/<instance_id>.wav`.
-# - `limit` — 0 = all rows. Set small for a quick sanity check.
-# - `force_audio` — overwrite existing WAVs. Default off; already-written files are skipped.
-#
-# **Note on `file_id`:** v3 rows don't carry the YouTube-video hash as a flat column
-# (the audio bytes are inlined; the source path isn't preserved). We use `instance_id` as
-# `file_id`; the sanity check's "hash-disjoint" test on the speaker_id task becomes
-# trivially true. Correctness downstream is unaffected — the benchmark's own splits
-# guarantee speaker-disjointness.
-
-# %%
 @dataclass
 class Config:
     hf_repo: str = "porupski/ParlaSpeech-HR-benchmark_v3"
@@ -136,12 +62,6 @@ if _sspx_os.environ.get("SSPX_MODE") == "test":
     cfg.test_mode = True
 del _sspx_os
 
-# %% [markdown]
-# ---
-#
-# ## 2. Task registry
-
-# %%
 def build_tasks(out_dir: str) -> dict:
     return {
         "gender": dict(
@@ -172,12 +92,6 @@ for name in cfg.tasks:
         raise ValueError(f"unknown task {name!r}. Known: {sorted(TASKS)}")
 print(f"tasks to emit: {list(cfg.tasks)}")
 
-# %% [markdown]
-# ---
-#
-# ## 3. Already prepped? Skip the fetch if everything is on disk.
-
-# %%
 output_paths = [PROJECT_ROOT / TASKS[t]["out"] for t in cfg.tasks]
 audio_root   = PROJECT_ROOT / cfg.audio_dir
 
@@ -205,12 +119,6 @@ _arr, _sr = read_audio_bytes(ex["audio"])
 print(f"  e.g. {ex['instance_id']}  | {ex['speaker_gender']} | {ex['speaker_name']} "
       f"| audio shape {_arr.shape} @ {_sr} Hz")
 
-# %% [markdown]
-# ---
-#
-# ## 4. Extract audio to disk + build canonical rows
-
-# %%
 mark("audio+build")
 audio_root.mkdir(parents=True, exist_ok=True)
 
@@ -301,12 +209,6 @@ print(f"✅ audio: {n_written} written, {n_skipped} skipped (already on disk)")
 for task in cfg.tasks:
     print(f"  {task}: {len(per_task[task])} rows")
 
-# %% [markdown]
-# ---
-#
-# ## 5. Write per-task JSONLs
-
-# %%
 mark("write")
 written = {}
 for task in cfg.tasks:
@@ -315,12 +217,6 @@ for task in cfg.tasks:
     written[task] = (spec["out"], n)
     print(f"  ✅ {task}: {n} → {spec['out']}")
 
-# %% [markdown]
-# ---
-#
-# ## 6. Sanity checks
-
-# %%
 def sanity(task: str, path: str) -> None:
     spec = TASKS[task]
     rows = udp.read_jsonl(path)
@@ -361,12 +257,6 @@ def sanity(task: str, path: str) -> None:
 for task, (path, _) in written.items():
     sanity(task, path)
 
-# %% [markdown]
-# ---
-#
-# ## Timing
-
-# %%
 def print_stage_breakdown(times: dict[str, float]) -> None:
     items = list(times.items())
     if not items:
@@ -386,17 +276,3 @@ def print_stage_breakdown(times: dict[str, float]) -> None:
 
 mark("end")
 print_stage_breakdown(STAGE_TIMES)
-
-# %% [markdown]
-# ---
-#
-# ## Next
-#
-# **Chapter 3** — `31`/`32` train on these files via the existing `hr_bench_v3_*` presets
-# in `utils_instance_train.py`'s `TARGETS` (gender, speaker_id, power_status —
-# classification; age, orientation — regression).
-#
-# The heavy alignment layers (`words`, `words_align`, `chars_align`, `primary_stress`,
-# `linguistic_annotation`, inlined TextGrids) live in the `alignments` config on HF, opt-in
-# via `load_dataset("porupski/ParlaSpeech-HR-benchmark_v3", "alignments")`. Not used here —
-# they feed future frame-stress modelling in chapter 5.
