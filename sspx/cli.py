@@ -20,6 +20,7 @@ from sspx.commands import infer as infer_cmd
 from sspx.commands import list as list_cmd
 from sspx.commands import prep as prep_cmd
 from sspx.commands import run as run_cmd
+from sspx.commands import session as session_cmd
 from sspx.commands import train as train_cmd
 
 _typer_app = typer.Typer(
@@ -32,8 +33,8 @@ _typer_app = typer.Typer(
 # The order `sspx --help` lists verbs in, regardless of registration order
 # or Typer's commands-before-subapps default.
 _HELP_ORDER = (
-    "env", "download", "prep", "train", "run", "best-model", "list", "infer",  # pipeline
-    "new", "version", "doctor",                                                  # meta
+    "env", "download", "prep", "session", "train", "run", "best-model", "list", "infer",  # pipeline
+    "new", "version", "doctor",                                                             # meta
 )
 
 
@@ -46,6 +47,7 @@ def _not_yet(verb: str, chunk: str) -> None:
 _typer_app.add_typer(env_cmd.env_app, name="env")
 _typer_app.add_typer(download_cmd.download_app, name="download")
 _typer_app.add_typer(prep_cmd.prep_app, name="prep")
+_typer_app.add_typer(session_cmd.session_app, name="session")
 _typer_app.add_typer(train_cmd.train_app, name="train")
 _typer_app.add_typer(run_cmd.run_app, name="run")
 _typer_app.command(name="best-model")(best_model_cmd.best_model)

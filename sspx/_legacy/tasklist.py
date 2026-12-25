@@ -34,6 +34,7 @@ from sspx._legacy.snapshots import (
     write_env_snapshot,
     write_sspx_version,
 )
+from sspx.sessions import Registry, RegistryError, session_dir
 
 REPO_ROOT = resolve_repo_root()
 
@@ -200,7 +201,7 @@ def run_tasklist(
     gpu: int | None,
     dry_run: bool,
     limit: int | None,
-    list_dir: str | None,
+    session: str | None,
 ) -> int:
     all_tasks = _load_tasks(tasks_path)
     tasks = all_tasks[:limit] if limit else all_tasks
@@ -210,22 +211,39 @@ def run_tasklist(
         print(f"\n(dry-run; no tasks executed)")
         return 0
 
-    os.environ.setdefault("MPLBACKEND", "Agg")
-    ts = datetime.now().strftime("%Y-%m-%d_%H%M%S")
-    list_name = list_dir or f"{ts}_task_list"
-    # Chunk 10.5: tasklist root lives under the chapter's bucket.
-    # `runs/train_{instance,frame}/<list_root>/<row_label>/`. Mode is still
-    # honored at the task level (via per-row overrides), just no longer a
-    # path component on the root.
-    bucket = f"train_{engine}"
-    list_root = resolve_run_root() / bucket / list_name
+    is_throwaway = mode in ("test", "demo")
+    if is_throwaway:
+        # Throwaway modes stay flat under runs/{mode}/ — no session plumbing.
+        os.environ.setdefault("MPLBACKEND", "Agg")
+        ts = datetime.now().strftime("%Y-%m-%d_%H%M%S")
+        list_root = resolve_run_root() / mode / f"{ts}_task_list"
+    else:
+        if not session:
+            raise ValueError(
+                "full-mode `sspx run tasklist` requires --session IDX|NAME. "
+                "Create one with `sspx session new NAME --engine "
+                f"{engine}`, then re-run with --session that_name."
+            )
+        sess = Registry().load().resolve(session)
+        if sess.engine != engine:
+            raise ValueError(
+                f"session #{sess.idx} ({sess.name}) is engine={sess.engine}, "
+                f"but --engine={engine}. Sessions are locked to one engine."
+            )
+        if sess.status != "open":
+            raise ValueError(
+                f"session #{sess.idx} ({sess.name}) is status={sess.status!r}. "
+                f"Only open sessions accept new runs."
+            )
+        os.environ.setdefault("MPLBACKEND", "Agg")
+        list_root = session_dir(sess)
     list_root.mkdir(parents=True, exist_ok=True)
     print(f"task-list root : {list_root}")
 
     (list_root / "tasks.json").write_text(json.dumps(tasks, indent=2))
     (list_root / "args.json").write_text(json.dumps({
         "engine": engine, "mode": mode, "gpu": gpu, "limit": limit,
-        "list_dir": list_dir, "tasks_path": str(tasks_path),
+        "session": session, "tasks_path": str(tasks_path),
     }, indent=2))
 
     # Chunk 12: list_root fingerprint — env + sspx version for the sweep as a

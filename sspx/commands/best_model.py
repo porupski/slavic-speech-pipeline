@@ -187,6 +187,11 @@ def best_model(
         file_okay=False,
         help="Tasklist session dir. Default: newest under runs/train_{instance,frame}/.",
     ),
+    session: str = typer.Option(
+        None, "--session", "-s",
+        help="Session idx or name (looked up in runs/_sessions.json). "
+             "Alternative to the positional path.",
+    ),
     metric: str = typer.Option(
         "", "--metric",
         help="CSV column to rank on (e.g. phase2_macro_f1). Aliases: f1 / f1_nobkg / "
@@ -208,7 +213,31 @@ def best_model(
     Reads task_list_summary.csv, ranks by the metric, prints the winner's
     row + best_model/ path, and writes <session>/_best.json with provenance.
     """
-    if session_dir is None:
+    if session and session_dir is not None:
+        typer.echo(
+            "sspx best-model: pass either --session IDX|NAME or a positional path, "
+            "not both.",
+            err=True,
+        )
+        raise typer.Exit(code=2)
+
+    if session:
+        from sspx.sessions import Registry, RegistryError, session_dir as _session_dir
+        try:
+            sess = Registry().load().resolve(session)
+        except RegistryError as exc:
+            typer.echo(f"sspx best-model: {exc}", err=True)
+            raise typer.Exit(code=1)
+        session_dir = _session_dir(sess)
+        if not session_dir.is_dir():
+            typer.echo(
+                f"sspx best-model: session #{sess.idx} ({sess.name}) resolves to "
+                f"{session_dir}, which is not on disk.",
+                err=True,
+            )
+            raise typer.Exit(code=1)
+        typer.echo(f"→ Session: #{sess.idx} ({sess.name}) — {session_dir}")
+    elif session_dir is None:
         resolved = _find_newest_session()
         if resolved is None:
             typer.echo(

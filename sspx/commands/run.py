@@ -1,10 +1,12 @@
 """sspx run — sweep a tasklist by dispatching rows through the Chunk-8 shims.
 
-version:  2026-12-22 18:30
+version:  2026-12-25
 author:   Ivan Porupski
-changed:  Chunk 9 — wire `sspx run tasklist [path]` with --dry-run / --limit /
-          --gpu / --mode / --engine / --list-dir. Zero-arg form reads
-          ./task_list.json; engine auto-detects from cwd basename.
+changed:  Chunk 16 — `--list-dir` replaced by `--session` / `-s`. Full mode
+          now requires an existing session (create with `sspx session new`).
+          Test/demo modes stay flat under runs/{mode}/.
+          Chunk 9 — initial wiring with --dry-run / --limit / --gpu / --mode
+          / --engine / --list-dir.
 """
 from __future__ import annotations
 
@@ -40,7 +42,7 @@ def tasklist(
     gpu: int = typer.Option(None, "--gpu", help="Arm physical GPU N. Omit = CPU."),
     mode: str = typer.Option(None, "--mode", "-m", help="test | demo | full. Overrides each row's run_mode."),
     engine: str = typer.Option(None, "--engine", help="instance | frame. Default: auto-detect from cwd (4_instance_models/ or 5_frame_models/)."),
-    list_dir: str = typer.Option(None, "--list-dir", help="Reuse a prior list-root name (default: timestamped). Rows whose output folder already exists are SKIPPED."),
+    session: str = typer.Option(None, "--session", "-s", help="Session idx or name. Required in full mode. Create with `sspx session new`."),
 ) -> None:
     """Run a tasklist end to end. Writes task_list_summary.csv after every row."""
     _check_mode(mode)
@@ -63,7 +65,7 @@ def tasklist(
             gpu=gpu,
             dry_run=dry_run,
             limit=limit,
-            list_dir=list_dir,
+            session=session,
         )
     except (FileNotFoundError, ValueError) as exc:
         typer.echo(f"sspx run tasklist: {exc}", err=True)

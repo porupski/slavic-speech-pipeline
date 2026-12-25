@@ -2,7 +2,7 @@
 
 Stable architecture reference. Edit only when the architecture changes. Bump `Last-updated` and log the change in `LOG.md`.
 
-Last-updated: 2026-12-23
+Last-updated: 2026-12-25
 
 ## Purpose
 
@@ -30,13 +30,14 @@ Train and ship speech models for Slavic languages. The pipeline downloads public
 2. `CUDA_VISIBLE_DEVICES=""` before any `import torch`. GPU opts in through `--gpu N`.
 3. Config layering, later wins: dataclass default → `shared` → `task_type` → `modes[run_mode]` → tasklist row → CLI flag.
 4. Per-mode block carries resource-sensitive knobs. Shared block carries defaults only.
-5. Run folder naming (full mode): `runs/{bucket}/{session}/{YYYY-MM-DD}_{HHMMSS}_{data}_{task}_{params}/`. `{bucket}` ∈ {`train_instance`, `train_frame`, `inference_instance`, `inference_frame`}. `{session}` is a human-named grouping (auto-defaults to corpus name or `audio_dir` leaf; `--session NAME` overrides). The date prefix on the individual run folder is mandatory and non-negotiable — chronological sort inside a session must always work. Two runs never share a folder. Mirror in `models/` for the trained checkpoint. **Throwaway modes (test, demo)** collapse to `runs/{mode}/{YYYY-MM-DD}_{HHMMSS}_{data}_{task}_{params}/` (flat, no bucket or session layering). The entire `runs/{mode}/` and `models/{mode}/` trees are nuked at the start of each throwaway launch so only one throwaway run exists at a time per mode. The date prefix is still mandatory inside; runs still never share a folder.
+5. Run folder naming (full mode): `runs/{bucket}/{idx}_{name}/{YYYY-MM-DD}_{HHMMSS}_{data}_{task}_{params}/`. `{bucket}` ∈ {`train_instance`, `train_frame`, `inference_instance`, `inference_frame`}. `{idx}_{name}` is the on-disk form of a registered session (see rule 12). Full-mode `sspx train` and `sspx run tasklist` require `--session IDX|NAME` and refuse to create a run folder outside a registered session. The date prefix on the individual run folder is mandatory and non-negotiable — chronological sort inside a session must always work. Two runs never share a folder. Mirror in `models/` for the trained checkpoint. **Throwaway modes (test, demo)** collapse to `runs/{mode}/{YYYY-MM-DD}_{HHMMSS}_{data}_{task}_{params}/` (flat, no bucket or session layering). The entire `runs/{mode}/` and `models/{mode}/` trees are nuked at the start of each throwaway launch so only one throwaway run exists at a time per mode. The date prefix is still mandatory inside; runs still never share a folder.
 6. Scaffold files carry a `-WIP` suffix until the engine is wired and the code is proven. Rename to drop the suffix when the file ships.
 7. `.py` is the edit target for every jupytext pair. Run `jupytext --sync` after every `.py` edit.
 8. CER before WER on Slavic languages. Quote CER in the same sentence as any WER figure.
 9. FP model ranking metric is `f1_nobkg × f1_pos × acc_pos`. `macro_f1` is inflated by the background class.
 10. Never train `fp_phone` on the LDA bootstrap JSONL. The `phone` field is `none` in every row.
 11. Reserved for the future plugin layer (DLC design, v1 aligned 2026-12-22, build deferred to post-chunk-13): `plugin.yaml` is the reserved manifest filename at each plugin's root. `~/.sspx/plugins/<name>/` is the installed-plugin path. `<sspx-repo>/plugins/<name>/` is the dev-mode symlink target. No chunk before chunk-14 (plugin epic) may land code that uses these names for anything else. Full design: `ref_files/2026-12-22_sspx_plugin_architecture_v1.md`.
+12. Sessions are persistent, indexed objects tracked in `runs/_sessions.json`. One row per session with `idx`, `name`, `engine`, `status` (`open` | `deleted`), `created`. Each session is locked to one engine (`instance` or `frame`) at creation. `sspx session new NAME --engine X` allocates the smallest unused positive integer as `idx`. `sspx session rm` is a soft delete — the row stays with `status=deleted`, the `idx` stays taken, the folder is removed from disk, and `sspx session list` renders the name struck-through. `sspx session nuke` is a hard delete — the row is removed entirely, the folder is removed, and the `idx` becomes reusable by the next `new`. Nuke is for throwaway sessions where no history is wanted; rm preserves the trail. Sessions do not apply to throwaway modes (test, demo) — those stay flat under `runs/{mode}/`.
 
 ## Schema
 
@@ -52,7 +53,7 @@ Train and ship speech models for Slavic languages. The pipeline downloads public
 
 **Run folder.** Contains `run.log`, `events.jsonl`, `config_snapshot.json`, `env_snapshot.txt`, `sspx_version.txt`, `.done_<phase>` sentinel (`phase1_dev`, `phase2_test` for training; `inference` for inference; `row_<label>` for tasklist rows), per-epoch predictions JSONL, metrics, plots, and the best model at `models/{bucket}/{session}/{run_name}/best_model/`. Missing sentinel = "re-run me" signal for `sspx run tasklist` sweep resumption.
 
-**Session.** The unit of work that converges on ONE good model. All runs and tasklists inside a session feed one eventual nomination. After nomination, the winner is promoted + published + the rest of the session's `runs/` and `models/` artifacts are nuked to reclaim disk. The layout landed in Chunk 10.5; the publish workflow (nominate → HF card + hero image + session report → nuke ceremony) is deferred. Full vision: `ref_files/2026-12-22_session_publish_workflow.md`.
+**Session.** The unit of work that converges on ONE good model. All runs and tasklists inside a session feed one eventual nomination. Sessions are first-class, persistent, indexed objects as of Chunk 16 (see rule 12) — created with `sspx session new NAME --engine {instance,frame}`, tracked in `runs/_sessions.json`, folder path `runs/{bucket}/{idx}_{name}/`. The publish workflow (nominate → HF card + hero image + session report → results.jsonl aggregation + run-folder wipe) is a follow-up chunk. Full vision: `ref_files/2026-12-22_session_publish_workflow.md`.
 
 ## Pipeline
 
