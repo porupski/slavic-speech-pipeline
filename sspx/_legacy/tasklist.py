@@ -48,6 +48,27 @@ def _rel(path: Path) -> str:
     except ValueError:
         return str(path)
 
+
+def _filter_prior_csv(csv_path: Path, *, drop_labels: set[str]) -> list[dict]:
+    """Return rows from an existing summary CSV, minus:
+     - rows whose label is in `drop_labels` (the redo targets), and
+     - rows whose `error` is "SKIPPED" (stale resume markers that should not
+       accumulate across reruns).
+
+    Rows whose error is empty OR is a real failure are kept verbatim. The
+    caller rewrites the CSV with these rows + the sweep's fresh header.
+    """
+    kept: list[dict] = []
+    with open(csv_path, newline="") as f:
+        for r in csv.DictReader(f):
+            label = (r.get("label") or "").strip()
+            if label in drop_labels:
+                continue
+            if (r.get("error") or "").strip() == "SKIPPED":
+                continue
+            kept.append(r)
+    return kept
+
 INSTANCE_CSV_FIELDS = [
     "task_idx", "label", "task_type", "model_name", "label_key",
     "learning_rate", "num_epochs", "batch_size", "wall_time_s",
@@ -202,6 +223,8 @@ def run_tasklist(
     dry_run: bool,
     limit: int | None,
     session: str | None,
+    redo_labels: set[str] | None = None,
+    redo_all: bool = False,
 ) -> int:
     all_tasks = _load_tasks(tasks_path)
     tasks = all_tasks[:limit] if limit else all_tasks
@@ -210,6 +233,23 @@ def run_tasklist(
     if dry_run:
         print(f"\n(dry-run; no tasks executed)")
         return 0
+
+    # Chunk 16.1: validate redo labels against the tasklist before anything
+    # touches the disk. A typo in --redo should error early, not silently
+    # no-op into a SKIP sweep.
+    task_labels = {t["label"] for t in tasks}
+    if redo_all:
+        effective_redo = set(task_labels)
+    elif redo_labels:
+        unknown = redo_labels - task_labels
+        if unknown:
+            raise ValueError(
+                f"--redo label(s) not in tasklist: {sorted(unknown)}. "
+                f"Known labels: {sorted(task_labels)}"
+            )
+        effective_redo = redo_labels
+    else:
+        effective_redo = set()
 
     is_throwaway = mode in ("test", "demo")
     if is_throwaway:
@@ -254,9 +294,27 @@ def run_tasklist(
 
     csv_fields = INSTANCE_CSV_FIELDS if engine == "instance" else FRAME_CSV_FIELDS
     csv_path = list_root / "task_list_summary.csv"
-    # Preserve any prior CSV when reusing --list-dir so SKIPPED rows carry
-    # forward alongside new ones. Fresh list_root -> empty CSV with header.
-    if not csv_path.exists():
+
+    # Chunk 16.1: on a resume, wipe row folders + sentinels for labels the user
+    # asked to redo, and rewrite the CSV so it reflects only "finished-well"
+    # rows. Also drops any stale SKIPPED rows that a prior resume appended.
+    if effective_redo:
+        import shutil
+        for lab in sorted(effective_redo):
+            row_dir = list_root / lab
+            if row_dir.exists():
+                shutil.rmtree(row_dir)
+                print(f"↻ redo {lab}: wiped {_rel(row_dir)}")
+            else:
+                print(f"↻ redo {lab}: no prior folder to wipe")
+    if csv_path.exists():
+        kept = _filter_prior_csv(csv_path, drop_labels=effective_redo)
+        with open(csv_path, "w", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=csv_fields)
+            w.writeheader()
+            for r in kept:
+                w.writerow({k: r.get(k, "") for k in csv_fields})
+    else:
         with open(csv_path, "w", newline="") as f:
             csv.DictWriter(f, fieldnames=csv_fields).writeheader()
 
@@ -313,10 +371,14 @@ def run_tasklist(
                       file=sys.stderr)
 
         wall = round(time.time() - t0, 1)
-        row_fn = _instance_row if engine == "instance" else _frame_row
-        row = row_fn(task_idx, task, wall, result, error, run_dir_rel)
-        with open(csv_path, "a", newline="") as f:
-            csv.DictWriter(f, fieldnames=csv_fields).writerow(row)
+        # Chunk 16.1: SKIPPED rows no longer append to the CSV. The surviving
+        # row from the prior sweep is already preserved by the resume filter,
+        # so re-appending would just create duplicates.
+        if error != "SKIPPED":
+            row_fn = _instance_row if engine == "instance" else _frame_row
+            row = row_fn(task_idx, task, wall, result, error, run_dir_rel)
+            with open(csv_path, "a", newline="") as f:
+                csv.DictWriter(f, fieldnames=csv_fields).writerow(row)
         sys.stdout.flush(); sys.stderr.flush()
 
         # Chunk 12: row sentinel marks "this row completed cleanly" — the skip

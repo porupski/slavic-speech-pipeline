@@ -43,10 +43,25 @@ def tasklist(
     mode: str = typer.Option(None, "--mode", "-m", help="test | demo | full. Overrides each row's run_mode."),
     engine: str = typer.Option(None, "--engine", help="instance | frame. Default: auto-detect from cwd (4_instance_models/ or 5_frame_models/)."),
     session: str = typer.Option(None, "--session", "-s", help="Session idx or name. Required in full mode. Create with `sspx session new`."),
+    redo: list[str] = typer.Option(
+        None, "--redo",
+        help="Force-rerun one or more task labels. Repeat the flag or comma-separate. "
+             "Wipes the row's folder + sentinel + CSV entry; the row then runs fresh. "
+             "Unlisted rows still SKIP on their sentinel.",
+    ),
+    redo_all: bool = typer.Option(
+        False, "--redo-all",
+        help="Force-rerun every task in the list. Wipes every row folder + sentinel. "
+             "Mutually exclusive with --redo.",
+    ),
 ) -> None:
     """Run a tasklist end to end. Writes task_list_summary.csv after every row."""
     _check_mode(mode)
     _check_engine(engine)
+    if redo and redo_all:
+        typer.echo("sspx run tasklist: --redo and --redo-all are mutually exclusive.", err=True)
+        raise typer.Exit(code=2)
+
     try:
         resolved_engine = _tasklist._detect_engine(engine, Path.cwd())
     except ValueError as exc:
@@ -57,6 +72,14 @@ def tasklist(
     if not tasks_path.is_absolute():
         tasks_path = (Path.cwd() / tasks_path).resolve()
 
+    redo_labels: set[str] = set()
+    if redo:
+        for token in redo:
+            for part in token.split(","):
+                part = part.strip()
+                if part:
+                    redo_labels.add(part)
+
     try:
         rc = _tasklist.run_tasklist(
             tasks_path,
@@ -66,6 +89,8 @@ def tasklist(
             dry_run=dry_run,
             limit=limit,
             session=session,
+            redo_labels=redo_labels or None,
+            redo_all=redo_all,
         )
     except (FileNotFoundError, ValueError) as exc:
         typer.echo(f"sspx run tasklist: {exc}", err=True)
