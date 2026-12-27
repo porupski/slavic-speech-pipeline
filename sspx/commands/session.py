@@ -33,6 +33,7 @@ from sspx.sessions import (
     session_dir,
 )
 
+
 session_app = typer.Typer(
     no_args_is_help=True,
     help="Manage persistent, indexed training sessions.",
@@ -78,6 +79,8 @@ def list_cmd() -> None:
         name = s.name
         if s.status == "deleted":
             name = _strikethrough(name)
+        elif s.status == "done":
+            name = typer.style(name, fg="green", bold=True)
         typer.echo(f"{s.idx:>4}  {s.engine:<9}  {s.status:<8}  {s.created:<19}  {name}")
 
 
@@ -100,6 +103,15 @@ def show(
     typer.echo(f"   created: {sess.created}")
     typer.echo(f"   folder:  {d}")
     typer.echo(f"   size:    {human_bytes(size)}")
+    if sess.status == "done":
+        typer.echo(f"   winner:  {sess.winner_path or '(path not recorded)'}")
+        if sess.winner_metric:
+            score_str = (
+                f"{sess.winner_score:.6f}" if sess.winner_score is not None else "(no score)"
+            )
+            typer.echo(f"   metric:  {sess.winner_metric}  →  {score_str}")
+        # HF README hook (deferred until sspx push verb exists)
+        typer.echo("   HF card: (model not yet pushed — sspx push coming in a future chunk)")
 
 
 @session_app.command("rm")

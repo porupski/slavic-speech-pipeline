@@ -41,7 +41,7 @@ from sspx._legacy.paths import resolve_run_root
 SCHEMA_VERSION = 1
 REGISTRY_NAME = "_sessions.json"
 VALID_ENGINES = ("instance", "frame")
-VALID_STATUSES = ("open", "deleted")
+VALID_STATUSES = ("open", "deleted", "done")
 
 _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 
@@ -54,9 +54,12 @@ def default_registry_path() -> Path:
 class Session:
     idx: int
     name: str
-    engine: str          # "instance" | "frame"
-    status: str          # "open" | "deleted"
-    created: str         # ISO-8601 local
+    engine: str              # "instance" | "frame"
+    status: str              # "open" | "deleted" | "done"
+    created: str             # ISO-8601 local
+    winner_path: str = ""    # set on finalize
+    winner_metric: str = ""  # set on finalize
+    winner_score: float | None = None  # set on finalize
 
     @property
     def bucket(self) -> str:
@@ -68,6 +71,20 @@ class Session:
 
     def to_dict(self) -> dict:
         return asdict(self)
+
+
+def _session_from_dict(d: dict) -> Session:
+    """Load a Session from a registry dict, tolerating missing optional fields."""
+    return Session(
+        idx=d["idx"],
+        name=d["name"],
+        engine=d["engine"],
+        status=d["status"],
+        created=d["created"],
+        winner_path=d.get("winner_path", ""),
+        winner_metric=d.get("winner_metric", ""),
+        winner_score=d.get("winner_score"),
+    )
 
 
 def session_dir(session: Session) -> Path:
@@ -107,7 +124,7 @@ class Registry:
             raise RegistryError(
                 f"{self.path}: schema_version={ver}, this sspx expects {SCHEMA_VERSION}"
             )
-        self._sessions = [Session(**row) for row in raw["sessions"]]
+        self._sessions = [_session_from_dict(row) for row in raw["sessions"]]
         self._loaded = True
         return self
 
@@ -211,6 +228,32 @@ class Registry:
         if d.exists():
             shutil.rmtree(d)
         self._sessions = [s for s in self._sessions if s.idx != sess.idx]
+        self.save()
+        return sess
+
+    def finalize(
+        self,
+        key: str,
+        *,
+        winner_path: str,
+        winner_metric: str,
+        winner_score: float,
+    ) -> Session:
+        """Flip status to done and record the winning model's provenance."""
+        self._ensure_loaded()
+        sess = self.resolve(key)
+        if sess.status == "deleted":
+            raise RegistryError(
+                f"session {sess.idx} ({sess.name}) is deleted; cannot finalize"
+            )
+        if sess.status == "done":
+            raise RegistryError(
+                f"session {sess.idx} ({sess.name}) is already done"
+            )
+        sess.status = "done"
+        sess.winner_path = winner_path
+        sess.winner_metric = winner_metric
+        sess.winner_score = winner_score
         self.save()
         return sess
 

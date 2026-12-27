@@ -2,7 +2,7 @@
 
 Stable architecture reference. Edit only when the architecture changes. Bump `Last-updated` and log the change in `LOG.md`.
 
-Last-updated: 2026-12-25
+Last-updated: 2026-12-27
 
 ## Purpose
 
@@ -37,7 +37,7 @@ Train and ship speech models for Slavic languages. The pipeline downloads public
 9. FP model ranking metric is `f1_nobkg × f1_pos × acc_pos`. `macro_f1` is inflated by the background class.
 10. Never train `fp_phone` on the LDA bootstrap JSONL. The `phone` field is `none` in every row.
 11. Reserved for the future plugin layer (DLC design, v1 aligned 2026-12-22, build deferred to post-chunk-13): `plugin.yaml` is the reserved manifest filename at each plugin's root. `~/.sspx/plugins/<name>/` is the installed-plugin path. `<sspx-repo>/plugins/<name>/` is the dev-mode symlink target. No chunk before chunk-14 (plugin epic) may land code that uses these names for anything else. Full design: `ref_files/2026-12-22_sspx_plugin_architecture_v1.md`.
-12. Sessions are persistent, indexed objects tracked in `runs/_sessions.json`. One row per session with `idx`, `name`, `engine`, `status` (`open` | `deleted`), `created`. Each session is locked to one engine (`instance` or `frame`) at creation. `sspx session new NAME --engine X` allocates the smallest unused positive integer as `idx`. `sspx session rm` is a soft delete — the row stays with `status=deleted`, the `idx` stays taken, the folder is removed from disk, and `sspx session list` renders the name struck-through. `sspx session nuke` is a hard delete — the row is removed entirely, the folder is removed, and the `idx` becomes reusable by the next `new`. Nuke is for throwaway sessions where no history is wanted; rm preserves the trail. Sessions do not apply to throwaway modes (test, demo) — those stay flat under `runs/{mode}/`.
+12. Sessions are persistent, indexed objects tracked in `runs/_sessions.json`. One row per session with `idx`, `name`, `engine`, `status` (`open` | `deleted` | `done`), `created`. Optional fields set on finalization: `winner_path`, `winner_metric`, `winner_score`. Each session is locked to one engine (`instance` or `frame`) at creation. `sspx session new NAME --engine X` allocates the smallest unused positive integer as `idx`. `sspx session rm` is a soft delete — the row stays with `status=deleted`, the `idx` stays taken, the folder is removed from disk, and `sspx session list` renders the name struck-through. `sspx session nuke` is a hard delete — the row is removed entirely, the folder is removed, and the `idx` becomes reusable by the next `new`. Nuke is for throwaway sessions where no history is wanted; rm preserves the trail. `sspx best-model --finalize` runs the finalization ceremony: (1) writes `{session_dir}/results.jsonl` (one row per task × epoch from epoch_summary.json); (2) prompts to wipe all run folders except the winner's `_model/best_model/` tree; (3) flips `status=done` and records `winner_path`, `winner_metric`, `winner_score` in the registry. Done sessions render bold green in `sspx session list`. Only `open` sessions accept new runs. Sessions do not apply to throwaway modes (test, demo) — those stay flat under `runs/{mode}/`.
 
 ## Schema
 
